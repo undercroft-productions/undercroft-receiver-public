@@ -20,21 +20,21 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 
 ## Mac beta download
 
-[**Download Mac Beta 2 (Apple Silicon)**](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-mac.beta.2/Undercroft-Receiver-Mac-Beta-2-arm64.zip) · [Installation, checksum, and release notes](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0-mac.beta.2)
+[**Download Mac Beta 3 (Apple Silicon)**](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-mac.beta.3/Undercroft-Receiver-Mac-Beta-3-arm64.zip) · [Installation, checksum, and release notes](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1-mac.beta.3)
 
 Requires an **Apple Silicon Mac running macOS 27 or later**. No separate .NET installation needed. Unzip the download and open **Undercroft Receiver.app** from Finder. This prerelease isn't notarized; the release notes explain how to verify it and open the app without turning off Gatekeeper.
 
-The Mac beta is a listening build with KiwiSDR audio and waterfall, presets, and manual UberSDR. Windows remains the full edition.
+The Mac beta has the aligned controls and optional receiver ticker. It is a listening build with KiwiSDR audio and waterfall, presets, and manual UberSDR. Windows remains the full edition.
 
 ## Linux beta downloads
 
 | Distribution family | x86-64 download |
 | --- | --- |
-| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-linux-beta1-amd64.deb) |
-| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-1.3.0-0.1.beta1.x86_64.rpm) |
-| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-1.3.0.beta1-1-x86_64.pkg.tar.zst) |
+| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1-beta2-amd64.deb) |
+| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1-0.1.beta2.x86_64.rpm) |
+| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1.beta2-1-x86_64.pkg.tar.zst) |
 
-[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0-linux.beta.1). No separate .NET install is needed. Linux Beta 1 supports KiwiSDR and UberSDR; My Shack / SDRconnect is not included. The packaged launcher passed a Debian 13 tuning, waterfall, and audio test; native Fedora, RHEL, and Arch installs aren't yet verified.
+[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1-linux.beta.2). No separate .NET install is needed. Linux Beta 2 has the aligned controls and optional ticker and supports KiwiSDR and UberSDR; My Shack / SDRconnect is not included. The packaged launcher passed a Debian 13 tuning, waterfall, and audio test; native Fedora, RHEL, and Arch installs aren't yet verified.
 
 ## Quick start
 
