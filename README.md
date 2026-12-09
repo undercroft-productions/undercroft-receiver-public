@@ -1,6 +1,6 @@
 # Undercroft Receiver
 
-> **New in 1.4:** Cancel a connection in progress, see which receiver is active and why it dropped, and recover more clearly when an OpenWebRX or SDRconnect stream stops sending audio. The red **ON AIR** lamp dims in standby.
+> **New in 1.4.1 for Windows:** The tuning and receiver controls line up, and one optional ticker shows the receiver, connection details, and scheduled program when known.
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
@@ -16,7 +16,7 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 > [!IMPORTANT]
 > **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
-[Download 1.4 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.0/Undercroft-Receiver-1.4-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.0). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
+[Download 1.4.1 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1/Undercroft-Receiver-1.4.1-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Mac beta download
 
@@ -132,6 +132,10 @@ The **LIVE AUDIO** antenna pulses with incoming audio on UberSDR, FM-DX, and oth
 | [![Broadcast schedule and receiver recommendation](docs/media/on-air.png)](docs/media/on-air.png) | [![The Image Desk controls for weatherfax and SSTV](docs/media/image-desk.png)](docs/media/image-desk.png) |
 
 [Weather and the faceplate](docs/media/weather.png) · [Settings dialog](docs/media/settings.png). All screenshots were captured from the Windows 1.0 build.
+
+## Report a bug
+
+[Open a GitHub issue](https://github.com/undercroft-productions/undercroft-receiver-public/issues/new). Include the app version, OS and display scaling, what you did, what you expected, and what happened. For a receiver issue, include its public name, frequency, and mode. Please leave out passwords, private receiver addresses, and location details.
 
 ## Receiver compatibility
 
