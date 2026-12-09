@@ -1,0 +1,426 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using KiwiDX;
+
+internal static class Program {
+ [STAThread] static int Main(string[] args) {
+  CultureInfo.DefaultThreadCurrentCulture=CultureInfo.InvariantCulture;
+  bool check=args.Contains("--smoke-ui");
+  try{
+   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+   ApplicationConfiguration.Initialize();
+   using var window=new ConsoleWindow();
+   using var timer=new System.Windows.Forms.Timer { Interval=750 };
+   if(check){timer.Tick+=async(_,_)=>{timer.Stop();window.VerifyLayout();await window.VerifyReceiverSwitch();await window.VerifyOnAirClick();await window.VerifyListeningSetups();window.VerifyImageDesk();window.VerifyDeskSettings();window.Close();};window.Shown+=(_,_)=>timer.Start();}
+   Application.Run(window);return 0;
+  }catch(Exception ex){
+   if(check){Console.Error.WriteLine(ex);if(Environment.GetEnvironmentVariable("UNDERCROFT_SMOKE_LOG") is {Length:>0} file)File.WriteAllText(file,ex.ToString());}
+   else MessageBox.Show(ex.Message,"Undercroft Receiver couldn't start",MessageBoxButtons.OK,MessageBoxIcon.Error);
+   return 1;
+  }
+ }
+}
+
+record Preferences(string Receiver,double Khz,string Mode,int Volume,List<Preset> Favorites,ReceiverEntry? Route=null,bool FavoritesSeeded=false);
+
+sealed partial class ConsoleWindow : Form {
+ internal static readonly Color Ink=Color.FromArgb(9,11,12), PanelInk=Color.FromArgb(16,20,23),
+   Brass=Color.FromArgb(232,190,128), Paper=Color.FromArgb(232,240,239), Dim=Color.FromArgb(162,178,183),
+   Rule=Color.FromArgb(65,77,83), Red=Color.FromArgb(248,152,119);
+ static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Undercroft Receiver");
+ static readonly string Tapes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Undercroft Receiver","Airchecks");
+ static readonly string PrefFile=Path.Combine(Data,"console.json");
+ const string ManualReceiver="Enter receiver URL…";
+ static readonly string[] Addresses={"http://sdr.hfunderground.com:8077","http://sdr.hfunderground.com:8075"};
+ readonly TextBox dial=new(), custom=new();
+ readonly ComboBox receiver=new PanelCombo(), mode=new PanelCombo(), favorites=new PanelCombo();
+ readonly Button link=ButtonFor("Start receiver"), rec=ButtonFor("● Record WAV"), save=ButtonFor("+ Favorite"), remove=ButtonFor("Remove");
+ readonly TrackBar volume=new(){Minimum=0,Maximum=100,Value=40,TickStyle=TickStyle.None,Width=100,Height=40};
+ readonly Label status=new(), clock=new(), spanLabel=new();
+ readonly Spectrum spectrum=new();
+ readonly System.Windows.Forms.Timer tick=new(){Interval=500};
+ readonly List<Preset> presets;
+ RadioSession? radio;
+ Task? connectionAction;
+ string? capture;
+ bool busy, disconnecting, closing, allowClose, ready;
+ double tuned;
+ int zoom=9, lastVolume=42;
+ string activeMode="AM";
+ string? fault;
+
+ public ConsoleWindow(){
+  var p=Read();
+  presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
+  using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
+  Text="Undercroft Receiver 1.0"; BackColor=Ink; ForeColor=Paper;
+  Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
+  StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
+  var go=ButtonFor("Tune");
+  BuildInstrument(go);
+  selectedRoute=p.Route??Discovery.Local.FirstOrDefault(x=>RxKey(x).Equals(p.Receiver.TrimEnd('/'),StringComparison.OrdinalIgnoreCase));
+  custom.Text=p.Receiver;custom.Visible=selectedRoute is null;RefreshQuickReceivers();
+  mode.SelectedItem=p.Mode; if(mode.SelectedIndex<0) mode.SelectedIndex=0;
+  activeMode=(string)mode.SelectedItem!;
+  tuned=Math.Clamp(p.Khz,10,p.Route?.Protocol=="OpenWebRX"?6_000_000:30000); dial.Text=Format(tuned); volume.Value=Math.Clamp(p.Volume,0,100);
+  FavoritesRefresh(); Recenter(); PaintState("Ready. Choose a receiver and connect.");
+  link.Click+=(_,_)=>connectionAction=StartOrStopReceiver();
+  receiver.SelectionChangeCommitted+=(_,_)=>{
+   var before=CurrentReceiver();var choice=receiver.SelectedItem as ReceiverEntry;
+   if(choice is not null&&!RxKey(before).Equals(RxKey(choice),StringComparison.OrdinalIgnoreCase))previousReceiver=before;
+   selectedRoute=choice;
+   if(choice is not null)custom.Text=choice.Address;
+   PaintState(choice is null?"Enter a receiver URL.":"Selected "+choice.Name);
+   Persist();
+  };
+  custom.Leave+=(_,_)=>{if(selectedRoute is not null&&!custom.Text.Trim().Equals(selectedRoute.Address,StringComparison.OrdinalIgnoreCase))selectedRoute=null;Persist();};
+  custom.KeyDown+=async (_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(radio is null)await Toggle();}};
+  dial.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;ReadDial();}};
+  go.Click+=(_,_)=>ReadDial();
+  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();activeMode=(string)mode.SelectedItem!;radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
+  favorites.SelectionChangeCommitted+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i>=0){var preset=presets[i];ApplyDial(new(preset.Khz,preset.Mode));}};
+  save.Click+=(_,_)=>AddFavorite();
+  remove.Click+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i<0)return;presets.RemoveAt(i);FavoritesRefresh();Persist();};
+  rec.Click+=(_,_)=>Record();
+  volume.ValueChanged+=(_,_)=>{radio?.SetVolume(volume.Value/100f);Persist();};
+  spectrum.TuneRequested+=f=>Tune(Math.Round(f/100)/10,false);
+  spectrum.MouseWheel+=(_,e)=>Nudge(Math.Sign(e.Delta));
+  tick.Tick+=(_,_)=>{clock.Text=DateTime.UtcNow.ToString("HH:mm:ss 'UTC'");ScheduleTick();RefreshOnAirEvidence();};
+  tick.Start(); FormClosing+=CloseGracefully;
+  KeyDown+=(_,e)=>{if(e.Control&&e.Shift&&e.KeyCode==Keys.L){e.SuppressKeyPress=true;ShowListeningSetups();}
+   else if(e.Control&&e.KeyCode==Keys.L){dial.Focus();dial.SelectAll();e.SuppressKeyPress=true;}
+   if(e.Control&&e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(link.Enabled)link.PerformClick();}
+   if(e.Control&&e.KeyCode==Keys.B){SwapDial();e.SuppressKeyPress=true;}
+   if(e.Control&&e.KeyCode==Keys.J){if(!busy){side.SelectedIndex=3;logNote.Focus();}e.SuppressKeyPress=true;}
+   if(e.Control&&e.KeyCode==Keys.R){if(rec.Enabled)Record();e.SuppressKeyPress=true;}
+   if(e.Control&&e.KeyCode==Keys.Oemcomma){e.SuppressKeyPress=true;ShowDeskSettings();}
+   if(e.Control&&e.Shift&&e.KeyCode==Keys.C){e.SuppressKeyPress=true;CopyTuning();}};
+  InitializeDesk();
+  ready=true;
+  if(!p.FavoritesSeeded)Persist();
+  Shown+=(_,_)=>{FitInstrument();link.Focus();if(!UiSmoke)_ = StartFeeds();};
+ }
+
+ int Px(int value)=>(int)Math.Round(value*(layoutTestDpi??DeviceDpi)/96d);
+ public void VerifyLayout(){
+  void Within(Control c,string name){
+   if(c.Parent is null||c.Left<0||c.Top<0||c.Bottom>c.Parent.ClientSize.Height+1||c.Right>c.Parent.ClientSize.Width+1)
+    throw new InvalidOperationException($"Clipped {name}: {c.Bounds} in {c.Parent?.ClientSize}.");
+  }
+  void Inspect(){
+   PerformLayout();
+   VerifyInstrument(Within);
+   if(dial.Height<MeasureUiText(dial,dial.Font))throw new InvalidOperationException($"Dial text does not fit: {dial.Height}px available, {MeasureUiText(dial,dial.Font)}px text at {DeviceDpi} DPI.");
+   for(int i=0;i<4;i++)side.SelectedIndex=i;
+   side.SelectedIndex=0;
+   if(side.ClientSize.Width<Px(324))throw new InvalidOperationException($"Library too narrow: {side.ClientSize.Width}.");
+   foreach(var list in new[]{receiverList,memoryList,scheduleList,logList})
+    if(list.ItemHeight<MeasureUiText(list,CardTitle)+MeasureUiText(list,CardMeta)+Px(7))
+     throw new InvalidOperationException("Two-line library row does not fit.");
+  }
+  string original=dial.Text;
+  dial.Text="1296500.125";
+  Size=MinimumSize;Inspect();
+  spectrum.VerifyBuffer();
+  double before=tuned;
+  var wheelTest=new KeyEventArgs(Keys.Right);
+  tuningWheel.RaiseTestKey(wheelTest);
+  if(!wheelTest.Handled||tuned<=before)throw new InvalidOperationException("The tuning wheel did not advance the dial.");
+  Tune(before,true);
+  bool was=custom.Visible;
+  custom.Visible=true;Inspect();
+  custom.Visible=was;
+  dial.Text=original;
+  Size=new Size(Px(1600),Px(900));Inspect();
+  SaveUiPreview();
+  WindowState=FormWindowState.Maximized;Inspect();
+  VerifyScaledRowBudgets();
+  VerifySidebarText(Within);
+ }
+ static Preferences Read(){
+  if(UiSmoke)return new(Addresses[0],15770,"AM",42,new());
+  try {if(File.Exists(PrefFile)&&JsonSerializer.Deserialize<Preferences>(File.ReadAllText(PrefFile)) is {Receiver:not null,Mode:not null,Favorites:not null} p&&double.IsFinite(p.Khz))return p;}
+  catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException){}
+  return new(Addresses[0],15770,"AM",42,new());
+ }
+ void Persist(){
+  if(!ready||UiSmoke)return;
+  try{Directory.CreateDirectory(Data);File.WriteAllText(PrefFile+".tmp",JsonSerializer.Serialize(new Preferences(Address,tuned,activeMode,volume.Value,presets,selectedRoute,true)));File.Move(PrefFile+".tmp",PrefFile,true);}
+  catch(Exception ex) when (ex is IOException or UnauthorizedAccessException){status.Text="Could not save console preferences.";}
+ }
+ static FlowLayoutPanel Row()=>new(){Dock=DockStyle.Fill,WrapContents=false,Margin=Padding.Empty};
+ static Label Caption(string s)=>new(){Text=s,AutoSize=true,ForeColor=Dim,Margin=new Padding(1,9,8,0)};
+ static Button ButtonFor(string s,Action? command=null,int width=0){
+  var b=new ConsoleButton{Text=s,AutoSize=true,MinimumSize=new Size(width,35),FlatStyle=FlatStyle.Flat,BackColor=ControlInk,ForeColor=Paper,Font=BoldUi,Margin=new Padding(0,2,6,0),Padding=new Padding(8,0,8,0)};
+  b.FlatAppearance.BorderColor=Rule;b.FlatAppearance.MouseOverBackColor=Color.FromArgb(54,46,34);
+  if(command is not null)b.Click+=(_,_)=>command();return b;
+ }
+ static void Style(Control c,int width,string label){
+  c.Width=width;c.ForeColor=Paper;c.BackColor=ControlInk;c.Margin=new Padding(0,4,8,0);c.AccessibleName=label;
+  if(c is ComboBox combo){combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.FlatStyle=FlatStyle.Flat;DesignCombo(combo);}
+  if(c is TextBox box)box.BorderStyle=BorderStyle.FixedSingle;
+  if(c is ComboBox||c is TrackBar)c.HandleCreated+=(_,_)=>UseDarkChrome(c);
+ }
+ string Address=>selectedRoute?.Address??custom.Text.Trim();
+ int Bandwidth=>activeMode switch{"AM"=>bandwidth.SelectedIndex switch{1=>4800,2=>10000,_=>8000},"NFM"=>bandwidth.SelectedIndex switch{1=>5000,2=>12000,_=>8500},"CW"=>bandwidth.SelectedIndex switch{1=>300,2=>900,_=>500},_=>bandwidth.SelectedIndex switch{1=>1900,2=>3300,_=>2700}};
+ double Span=>radio?.IsWeb==true&&radio.ProfileSpan>0?Math.Min(30_000_000.0/(1<<zoom),radio.ProfileSpan):30_000_000.0/(1<<zoom);
+ void UpdatePassband(){
+  spectrum.Limits=activeMode switch{"USB"=>(300,Bandwidth),"LSB"=>(-Bandwidth,-300),_=>(-Bandwidth/2,Bandwidth/2)};
+  spectrum.Invalidate();
+ }
+ static string Format(double f)=>f.ToString("0.###",CultureInfo.InvariantCulture);
+ void ReadDial(){
+  var raw=dial.Text.Trim();var inMhz=raw.EndsWith("MHz",StringComparison.OrdinalIgnoreCase);
+  if(inMhz||raw.EndsWith("kHz",StringComparison.OrdinalIgnoreCase))raw=raw[..^3].Trim();
+  if(!double.TryParse(raw,NumberStyles.AllowDecimalPoint|NumberStyles.AllowThousands,CultureInfo.InvariantCulture,out var value)||value<=0){PaintState("Enter a frequency, e.g. 15770 kHz or 15.770 MHz.");return;}
+  if(inMhz||(!dial.Text.Trim().EndsWith("kHz",StringComparison.OrdinalIgnoreCase)&&value<30&&raw.Contains('.')))value*=1000;
+  double max=Protocol=="OpenWebRX"?6_000_000:30_000;
+  if(!double.IsFinite(value)||value<10||value>max){PaintState($"Frequency must be between 10 and {max:N0} kHz.");return;}
+  Tune(value,true);
+ }
+ void Nudge(int sign)=>Tune(tuned+sign*(activeMode=="AM"?1:0.1),false);
+ void Zoom(int delta){zoom=Math.Clamp(zoom+delta,6,13);Recenter();}
+ void Tune(double kHz,bool center,bool fromScan=false){
+  if(busy)return;
+  if(radio?.IsRecording==true){PaintState("Stop recording before tuning.");dial.Text=Format(tuned);return;}
+  var old=new QuickDial(tuned,activeMode);
+  if(!fromScan)StopScan();
+  if(radio?.IsWeb==true&&radio.ProfileSpan>0&&Math.Abs(kHz*1000-radio.ProfileCenter)>radio.ProfileSpan/2){
+   PaintState("Outside this receiver profile. Choose another OpenWebRX profile.");dial.Text=Format(tuned);return;
+  }
+  if(Math.Abs(tuned-kHz)>.001)imageDecoder?.SourceChanged("Frequency changed");
+  ResetOnAirSignal();
+  tuned=Math.Clamp(Math.Round(kHz,3),10,Protocol=="OpenWebRX"?6_000_000:30_000);dial.Text=Format(tuned);radio?.SetFrequency(tuned*1000);
+  if(center||Math.Abs(tuned*1000-spectrum.Center)>Span*.43)Recenter();
+  spectrum.Carrier=tuned*1000;UpdatePassband();spectrum.Invalidate();if(!fromScan){if(old.Khz!=tuned)lastDial=old;Remember(new(tuned,activeMode));Persist();}
+ }
+ void Recenter(){
+  ResetOnAirSignal();
+  double half=Span/2;
+  var center=radio?.IsWeb==true&&radio.ProfileSpan>0
+   ?Math.Clamp(tuned*1000,radio.ProfileCenter-radio.ProfileSpan/2+half,radio.ProfileCenter+radio.ProfileSpan/2-half)
+   :Math.Clamp(tuned*1000,half,30_000_000-half);
+  spectrum.SetView(center,Span,tuned*1000);
+  UpdatePassband();radio?.SetWaterfallView(zoom,spectrum.Center,Span);
+  monitorDeck.Invalidate();
+ }
+ void FavoritesRefresh(){favorites.Items.Clear();favorites.Items.Add("Choose a favorite…");foreach(var p in presets)favorites.Items.Add($"{p.Name}  ·  {Format(p.Khz)} {p.Mode}");favorites.SelectedIndex=0;if(memoryBank.SelectedItem?.ToString()==Catalog.FavoriteBank)RenderMemories();}
+ void AddFavorite(){
+  int existing=presets.FindIndex(x=>x.Khz==tuned&&x.Mode==activeMode);
+  if(existing>=0){favorites.SelectedIndex=existing+1;PaintState("Already in Favorites: "+presets[existing].Name);return;}
+  using var popup=new Form{Text="Name this frequency",ClientSize=new Size(375,130),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,StartPosition=FormStartPosition.CenterParent,BackColor=Ink,ForeColor=Paper,Font=Font};
+  var box=new TextBox{Text=Format(tuned),Location=new Point(15,41),Width=345,MaxLength=45};Style(box,345,"Favorite name");
+  var label=new Label{Text=$"Save {Format(tuned)} kHz · {activeMode}",Location=new Point(15,12),AutoSize=true};
+  var ok=ButtonFor("Save");ok.Location=new Point(272,80);ok.DialogResult=DialogResult.OK;
+  popup.Controls.AddRange(new Control[]{label,box,ok});popup.AcceptButton=ok;box.SelectAll();
+  if(popup.ShowDialog(this)!=DialogResult.OK||string.IsNullOrWhiteSpace(box.Text))return;
+  presets.Add(new(box.Text.Trim(),tuned,activeMode));FavoritesRefresh();favorites.SelectedIndex=presets.Count;Persist();
+ }
+ void Post(Action action){if(IsDisposed||!IsHandleCreated)return;try{BeginInvoke(action);}catch(InvalidOperationException){}}
+ void PaintState(string message){
+  status.Text=message;status.ForeColor=fault is null?Dim:Red;UpdateBadge();
+  link.Text=busy?(disconnecting?"Stopping…":"Starting…"):radio is null?(Protocol=="WebSDR"?"Open browser":"Start receiver"):"Stop receiver";
+  link.AccessibleName=link.Text;
+  details.SetToolTip(link,busy?(disconnecting?"Closing the receiver connection.":"Opening the receiver."):radio is null?(Protocol=="WebSDR"?"Open this WebSDR in your browser.":"Start listening to the selected receiver (Ctrl+Enter)."):
+   "Stop listening and disconnect from this receiver (Ctrl+Enter).");
+  link.Enabled=!busy&&!closing;receiver.Enabled=radio is null&&!busy;custom.Enabled=receiver.Enabled;
+  custom.Visible=receiver.Enabled&&selectedRoute is null;
+  rec.Enabled=!busy&&radio?.IsConnected==true;dial.Enabled=!busy;tuningWheel.Enabled=!busy&&capture is null;
+  rec.Text=capture is null?"● Record WAV":"■ Stop & save";rec.ForeColor=capture is null?Paper:Red;
+  mode.Enabled=favorites.Enabled=bandwidth.Enabled=profile.Enabled=!busy&&capture is null;
+ }
+ async Task Toggle(){
+  if(busy||closing)return;
+  if(radio is not null){await Disconnect();return;}
+  var host=Address;
+  if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out var uri)||
+    (uri.Scheme!="http"&&uri.Scheme!="https")||string.IsNullOrEmpty(uri.Host)||uri.UserInfo.Length>0){
+     status.Text="Enter a KiwiSDR address like http://host:8073.";custom.Focus();return;
+  }
+  if(Protocol!="OpenWebRX"&&tuned>30_000){tuned=15770;activeMode="AM";mode.SelectedItem="AM";dial.Text=Format(tuned);}
+  fault=null;busy=true;var client=new RadioSession(Protocol=="OpenWebRX",playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
+  PaintState("Connecting to "+uri.Authority+"…");
+  client.DemodulatedAudio+=pcm=>{if(ReferenceEquals(Volatile.Read(ref radio),client))Volatile.Read(ref imageDecoder)?.Receive(pcm);};
+  ObserveRfMeter(client);
+  client.Profiles+=v=>Post(()=>{
+   if(radio!=client)return;profileBusy=true;rxProfiles=v;
+   profile.Items.Clear();profile.Items.AddRange(v.Select(x=>x.Name).Cast<object>().ToArray());
+   if(profile.Items.Count>0)profile.SelectedIndex=0;
+   profile.Visible=profile.Items.Count>0;profileBusy=false;
+  });
+  client.Configuration+=(center,width,frequency)=>Post(()=>{
+   if(radio!=client||width<=0)return;
+   tuned=frequency/1000;dial.Text=Format(tuned);Recenter();Persist();
+  });
+  client.WaterfallLine+=(_,line)=>Post(()=>{if(radio==client){if(spectrum.AudioOnly){spectrum.AudioOnly=false;PaintState("Spectrum restored · "+StationText);}spectrum.Push(line);ObserveOnAirWaterfall(client,line);}});
+  client.WaterfallUnavailable+=(_,message)=>Post(()=>{if(radio==client){spectrum.Clear();spectrum.AudioOnly=true;spectrum.Invalidate();PaintState(message);}});
+  client.ConnectionProgress+=(_,progress)=>Post(()=>{if(busy&&radio==client)status.Text=progress.Stage;});
+  client.Error+=(_,error)=>Post(()=>{if(radio!=client)return;fault=error;ObserveOnAirFault(client,error);PaintState(error);});
+  client.StatusChanged+=(_,state)=>Post(()=>{
+   if(radio!=client)return;
+   if(state=="Disconnected"){imageDecoder?.SourceChanged("Receiver disconnected");var tape=capture;radio=null;capture=null;_ = Task.Run(async()=>{try{await client.DisposeAsync();}catch{}});StopScan();profile.Visible=false;meter.Text="RX  — dBm";spectrum.AudioOnly=false;spectrum.Clear();PaintState(tape is null?fault??"Disconnected.":(fault??"Connection ended.")+" Partial WAV saved in Airchecks.");}
+  });
+  try {
+   await client.ConnectAsync(uri.ToString(),tuned*1000,activeMode,Bandwidth);
+   if(!ReferenceEquals(radio,client)||!client.IsConnected)throw new IOException(fault??"Receiver disconnected before audio could start.");
+   Recenter();client.SetVolume(volume.Value/100f);client.PlayAudio();
+   TrackReceiver(CurrentReceiver());PaintState("Listening to "+uri.Authority);
+  }catch(Exception ex){
+   fault=ex.Message;if(ReferenceEquals(radio,client))radio=null;try{await client.DisposeAsync();}catch{}
+  }finally{busy=false;PaintState(fault??"Listening to "+uri.Authority);if(closing){await Disconnect();allowClose=true;Close();}}
+ }
+ async Task Disconnect(){
+  StopScan();profile.Visible=false;meter.Text="RX  — dBm";var client=radio;if(client is null)return;
+  if(capture is not null) FinishRecording();
+  imageDecoder?.SourceChanged("Receiver disconnected");radio=null;fault=null;busy=disconnecting=true;PaintState("Disconnecting…");
+  try{await client.DisposeAsync();}catch{}
+  finally{busy=disconnecting=false;spectrum.AudioOnly=false;spectrum.Clear();PaintState("Disconnected. Your frequency is saved.");}
+ }
+ void Record(){
+  if(radio?.IsConnected!=true)return;
+  if(capture is not null){FinishRecording();return;}
+  StopScan();
+  try{
+   Directory.CreateDirectory(Tapes);
+   string dest=Path.Combine(Tapes,$"{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss-fff'Z'}_{Format(tuned)}kHz_{activeMode}.wav");
+   radio.StartRecording(dest);capture=dest;PaintState("Recording an aircheck. Press Ctrl+R to save.");
+  }catch(Exception ex){PaintState("Recording could not start: "+ex.Message);}
+ }
+ void FinishRecording(){
+  var dest=capture;capture=null;if(dest is null||radio is null)return;
+  try{radio.StopRecording();LogCatch(dest,logNote.Text.Trim());}
+  catch(Exception ex){PaintState("Could not finalize the WAV: "+ex.Message);}
+ }
+ void OpenTapes(){try{Directory.CreateDirectory(Tapes);Process.Start(new ProcessStartInfo(Tapes){UseShellExecute=true});}catch(Exception ex){PaintState("Could not open Airchecks: "+ex.Message);}}
+ async void CloseGracefully(object? sender,FormClosingEventArgs e){
+  if(allowClose)return;
+  if(UiSmoke)return;
+  if(radio is null&&!busy){Persist();return;}
+  e.Cancel=true;if(closing)return;closing=true;Persist();
+  if(!busy){await Disconnect();allowClose=true;Close();}
+ }
+}
+
+sealed class Spectrum : Control {
+ const int W=1024,H=250, Ruler=29, Scope=83;
+ readonly Bitmap image=new(W,H,PixelFormat.Format32bppRgb);
+ readonly int[] pixels=new int[W];
+ int waterfallHead,waterfallRows;
+ readonly int[] palette=Enumerable.Range(0,256).Select(ColorFor).ToArray();
+ byte[]? line;
+ PointF[] tracePoints=Array.Empty<PointF>();
+ [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+ public bool AudioOnly{get;set;}
+ public double Center{get;private set;}
+ public double Span{get;private set;}
+ [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+ public double Carrier{get;set;}
+ [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+ public (int Low,int High) Limits{get;set;}
+ public event Action<double>? TuneRequested;
+ public Spectrum(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);BackColor=ConsoleWindow.ScopeInk;Cursor=Cursors.Cross;AccessibleName="Spectrum and waterfall. Click to tune.";Clear();}
+ static int ColorFor(int v){
+  var x=Math.Clamp((v-106)/75.0,0,1);
+  // Dark navy floor, blue mids, pale cyan for hot signals.
+  var r=(int)(7+222*Math.Pow(x,2.6));var g=(int)(14+231*Math.Pow(x,1.45));var b=(int)(24+231*Math.Pow(x,.88));
+  return Color.FromArgb(r,g,b).ToArgb();
+ }
+ public void SetView(double center,double span,double tune){Center=center;Span=span;Carrier=tune;Clear();}
+ public void Clear(){line=null;waterfallHead=0;waterfallRows=0;Invalidate();}
+ public void Push(byte[] frame){
+  if(frame.Length<64)return;
+  for(int x=0;x<W;x++)pixels[x]=palette[frame[(int)((long)x*frame.Length/W)]];
+  int row=(waterfallHead+H-1)%H;
+  var bits=image.LockBits(new Rectangle(0,row,W,1),ImageLockMode.WriteOnly,PixelFormat.Format32bppRgb);
+  try{Marshal.Copy(pixels,0,bits.Scan0,W);}finally{image.UnlockBits(bits);}
+  waterfallHead=row;waterfallRows=Math.Min(waterfallRows+1,H);line=frame;
+  Invalidate();
+ }
+ protected override void OnMouseDown(MouseEventArgs e){
+  base.OnMouseDown(e);if(line!=null&&e.Button==MouseButtons.Left)TuneRequested?.Invoke(Center+(e.X/(double)Math.Max(1,Width)-.5)*Span);
+ }
+ protected override void OnPaint(PaintEventArgs e){
+  var g=e.Graphics;g.Clear(BackColor);
+  if(Width<=1||Height<=1)return;
+  int ruler=Math.Min(Height,Ruler*DeviceDpi/96),scope=Math.Min(Math.Max(0,Height-ruler),Scope*DeviceDpi/96),start=ruler+scope;
+  if(line!=null&&Height>start){
+   g.InterpolationMode=InterpolationMode.NearestNeighbor;
+   g.PixelOffsetMode=PixelOffsetMode.Half;
+   int first=Math.Min(waterfallRows,H-waterfallHead);
+   DrawWaterfallSegment(g,start,0,waterfallHead,first);
+   DrawWaterfallSegment(g,start,first,0,waterfallRows-first);
+   g.PixelOffsetMode=PixelOffsetMode.Default;
+  }
+  using var grid=new Pen(Color.FromArgb(35,61,84));
+  using var tickFont=new Font("Consolas",9);
+  var tracePaper=Color.FromArgb(170,208,232);
+  g.DrawRectangle(grid,0,0,Width-1,Height-1);
+  g.DrawLine(grid,0,ruler,Width,ruler);
+  g.DrawLine(grid,0,start,Width,start);
+  for(int i=0;i<=16&&Width>0;i++){
+   int x=i*(Width-1)/16;
+   g.DrawLine(grid,x,ruler-(i%2==0?6:3),x,ruler);
+   if(i%2==0)g.DrawLine(grid,x,ruler,x,line is null?Height:start);
+   if(i%4==0&&Center>0){
+    string f=((Center+(i/16d-.5)*Span)/1000).ToString("0.#");
+    int width=TextRenderer.MeasureText(g,f,tickFont).Width;
+    TextRenderer.DrawText(g,f,tickFont,new Point(Math.Clamp(x-width/2,1,Math.Max(1,Width-width-1)),3),tracePaper,TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine);
+   }
+  }
+  if(line is null){
+   using var badgeFont=new Font("Bahnschrift SemiBold",12);
+   using var detailFont=new Font("Segoe UI",10);
+   int cx=Width/2,cy=Height/2;
+   int badgeW=Math.Min(370*DeviceDpi/96,Math.Max(1,Width-30));
+   int badgeH=86*DeviceDpi/96;
+   var badge=new Rectangle(cx-badgeW/2,cy-badgeH/2,badgeW,badgeH);
+   if(badge.Height>Height-2*ruler)return;
+   ConsoleWindow.Rounded(g,badge,Color.FromArgb(15,29,45),6);
+   const TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;
+   TextRenderer.DrawText(g,AudioOnly?"AUDIO CONNECTED  /  NO WATERFALL":"NO RECEIVER CONNECTED",badgeFont,new Rectangle(badge.X+8,badge.Y+6,badge.Width-16,badge.Height/2),ConsoleWindow.MeterBlue,flags);
+   TextRenderer.DrawText(g,AudioOnly?"Keep listening or switch receivers for spectrum.":"Select a receiver in the library or connect above.",detailFont,new Rectangle(badge.X+8,cy+4,badge.Width-16,badge.Height/2-8),ConsoleWindow.Dim,flags);
+   return;
+  }
+  float c=(float)((Carrier-Center)/Math.Max(1,Span)+.5)*Width;
+  using var filter=new SolidBrush(Color.FromArgb(42,103,211,255));
+  float k=(float)(Width/Math.Max(1,Span));g.FillRectangle(filter,c+k*Limits.Low,ruler,k*(Limits.High-Limits.Low),Height-ruler);
+  using var carrierHalo=new Pen(Color.FromArgb(70,ConsoleWindow.MeterBlue),Math.Max(2,3*DeviceDpi/96f));g.DrawLine(carrierHalo,c,ruler,c,Height);
+  using var carrier=new Pen(ConsoleWindow.Active);g.DrawLine(carrier,c,ruler,c,Height);
+  if(line is not null&&scope>0){
+   using var trace=new Pen(ConsoleWindow.MeterBlue);
+   using var traceGlow=new Pen(Color.FromArgb(70,ConsoleWindow.MeterBlue),Math.Max(2,3*DeviceDpi/96f));
+   // Reuse geometry across live frames; resize only when the control changes width.
+   if(tracePoints.Length!=Width)tracePoints=new PointF[Width];
+   for(int x=0;x<Width;x++){
+    byte v=line[(int)((long)x*line.Length/Width)];
+    tracePoints[x]=new PointF(x,start-3-(float)(Math.Clamp((v-105)/85.0,0,1)*(scope-6)));
+   }
+   g.SmoothingMode=SmoothingMode.AntiAlias;g.DrawLines(traceGlow,tracePoints);g.DrawLines(trace,tracePoints);
+  }
+ }
+ internal void VerifyBuffer(){
+  Clear();
+  try{
+   var samples=new byte[W];Array.Fill(samples,(byte)135);Push(samples);
+   var high=new byte[W];Array.Fill(high,(byte)175);Push(high);
+   if(waterfallRows!=2||image.GetPixel(W/2,waterfallHead).ToArgb()!=palette[175]
+      ||image.GetPixel(W/2,(waterfallHead+1)%H).ToArgb()!=palette[135])
+    throw new InvalidOperationException("Waterfall does not retain ordered rows.");
+   for(int i=0;i<H;i++)Push(high);
+   if(waterfallRows!=H||image.GetPixel(W/2,(waterfallHead+H-1)%H).ToArgb()!=palette[175])
+    throw new InvalidOperationException("Waterfall wraparound does not replace old rows.");
+  }finally{Clear();}
+ }
+ void DrawWaterfallSegment(Graphics g,int start,int rowOffset,int sourceRow,int rowCount){
+  if(rowCount==0)return;
+  int h=Height-start;
+  int top=start+rowOffset*h/H,bottom=start+(rowOffset+rowCount)*h/H;
+  if(bottom>top)g.DrawImage(image,new Rectangle(0,top,Width,bottom-top),new Rectangle(0,sourceRow,W,rowCount),GraphicsUnit.Pixel);
+ }
+ protected override void Dispose(bool disposing){if(disposing)image.Dispose();base.Dispose(disposing);}
+}
+

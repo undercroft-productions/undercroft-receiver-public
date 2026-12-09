@@ -1,0 +1,79 @@
+# Undercroft Receiver
+
+![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
+
+**A shortwave listening desk for Windows. No antenna or radio hardware required.**
+
+Undercroft Receiver connects to a software-defined radio over the network. Pick a receiver, turn the dial, and listen to what its antenna is actually hearing. The faceplate borrows from classic hi-fi: black glass, backlit legends, a blue analog RF meter, and a red **ON AIR** lamp.
+
+[**Windows download**](#windows-download) · [Build from source](#build-from-source) ·
+[Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots)
+
+## Windows download
+
+The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.0.0) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices. Install the official [Microsoft .NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/download/dotnet/10.0) first if it's not already installed. The ZIP does not bundle the runtime.
+
+## Quick start
+
+1. **Extract the whole ZIP** and launch `Undercroft Receiver.exe`. Keep the other extracted files with it.
+2. **Choose a receiver.** Start with a built-in KiwiSDR under **Receivers → Starter**, then select **Start receiver**. If it’s busy, try another receiver. **Refresh** pulls the public directory.
+3. **Find something to hear.** Double-click a station in **Presets**, or press **Ctrl+L** and enter a frequency such as `9395 kHz`. Try **On Air** for scheduled broadcasts and alternate receiver suggestions. A schedule or preset is a place to look, not a guarantee you’ll hear the station.
+
+**Already listening?** Press **Ctrl+R** to start or stop a WAV aircheck, or open **Logbook** to make a quick note. **Ctrl+Enter** starts or stops the selected connection.
+
+## Features
+
+| At the desk | What it does |
+| --- | --- |
+| **Tune** | Live spectrum and waterfall where the server provides them, an animated RF meter, A/B tuning, mode and bandwidth control, and zoom. |
+| **Find a signal** | 50 starter receivers, a searchable public directory and map, receiver favorites, and regional suggestions from On Air. Program titles appear when a broadcaster’s guide has a matching slot. |
+| **Build a listening rotation** | 116 starter presets across 14 banks. Save favorites, scan a bank, or save an entire listening setup and recall the receiver, frequency, mode, and bandwidth together. |
+| **Keep the catch** | Record WAV airchecks, play them back, keep a station log, and export the log as CSV. Backup and restore can include recorded airchecks. |
+| **Decode pictures** | The Image Desk decodes manual weatherfax and SSTV from receiver audio or a supported WAV file, then saves a PNG. SSTV supports Robot 36, Martin M1, and PD120. |
+| **Make it yours** | Optional local weather by ZIP or city, Fahrenheit/Celsius, and an always-on-top setting. Weather starts disabled. |
+
+## Screenshots
+
+![Undercroft Receiver 1.0 connected to a test receiver, with the blue RF meter, live waterfall, and receiver library](docs/media/receiver-console.png)
+
+*The listening desk, connected to a local test receiver. The signal and waterfall shown are test data.*
+
+| On Air | Image Desk |
+| --- | --- |
+| [![Broadcast schedule and receiver recommendation](docs/media/on-air.png)](docs/media/on-air.png) | [![The Image Desk controls for weatherfax and SSTV](docs/media/image-desk.png)](docs/media/image-desk.png) |
+
+[Weather and the faceplate](docs/media/weather.png) · [Settings dialog](docs/media/settings.png). All screenshots were captured from the Windows 1.0 build.
+
+## Receiver compatibility
+
+- **KiwiSDR:** Native tuning, audio, and waterfall where available. Scanning can dwell on stronger signals.
+- **OpenWebRX:** Experimental native support. Coverage depends on the server’s active profile; scans step through eligible frequencies on a timer.
+- **Classic WebSDR:** Opens the selected receiver in your browser.
+- **Not supported in 1.0:** Locally attached USB radio hardware, native classic WebSDR audio, SpyServer, FM-DX, and transmitting. There is no Mac, Linux, or hosted browser edition.
+
+## Field guides
+
+- [Preset banks and scanning](docs/PRESETS.md)
+- [Saved listening setups](docs/LISTENING-SETUPS.md)
+- [Settings, weather, and data providers](docs/SETTINGS.md)
+- [Backup and restore](docs/BACKUP.md)
+- [Weatherfax and SSTV instructions](docs/IMAGE-DESK.md)
+
+The app needs no Undercroft account. Logbook, favorites, recordings, and preferences stay on your computer. Connecting makes a request to the chosen receiver. Directory and schedule refresh are opt-in on fresh profiles, and weather is off until enabled. See [Privacy and network connections](docs/PRIVACY.md).
+
+## Build from source
+
+On Windows with the **.NET 10 SDK**, run from the repository root:
+
+```powershell
+dotnet run --project tests/ReceiverSmoke.csproj -c Release
+dotnet build src/Undercroft.csproj -c Release
+# Optional: reproduce the downloadable ZIP (also needs Visual Studio C++ Build Tools).
+./tools/Package-Windows.ps1
+```
+
+A normal SDK build places the app under `src/bin/Release`. The packaging script creates the Windows ZIP and checksum under `dist`. The Windows CI recipe in `docs/windows-ci.example.yml` exercises that executable against local KiwiSDR and OpenWebRX fixtures, including a busy receiver, tuning, WAV recording, and screen layout. No public receiver slots are used for those tests.
+
+## License & credits
+
+[MIT](LICENSE). Receiver code was adapted from [KiwiDX](https://github.com/noakmilo/KiwiDX) with its [original license](THIRD-PARTY-KIWIDX.txt) preserved. Audio uses [NAudio](https://github.com/naudio/NAudio). Directory and schedule data come from [Receiverbook](https://www.receiverbook.de/map), [EiBi](https://www.eibispace.de/), [HFCC](https://new.hfcc.org/data/), [WRMI](https://wrmi.net/schedule/), and [WBCQ](https://www.wbcq.com/schedule/); these datasets are not bundled. Optional weather uses [Open-Meteo](https://open-meteo.com/), subject to its free noncommercial endpoint terms. See the full [third-party notices and provider notes](docs/THIRD-PARTY.md).

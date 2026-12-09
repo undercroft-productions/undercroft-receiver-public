@@ -1,0 +1,65 @@
+name: Windows checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet run --project tests/ReceiverSmoke.csproj -c Release
+      - shell: pwsh
+        run: |
+          dotnet restore src/Undercroft.csproj
+          if ($LASTEXITCODE -ne 0) { throw "Restore failed before dependency audit" }
+          $report = dotnet list src/Undercroft.csproj package --vulnerable --include-transitive --format json
+          if ($LASTEXITCODE -ne 0) { throw "Dependency audit command failed" }
+          $audit = ($report -join "`n") | ConvertFrom-Json
+          if (-not $audit.projects) { throw "Dependency audit returned no project result" }
+          $vulnerable = @($audit.projects.frameworks | ForEach-Object {
+            @($_.topLevelPackages) + @($_.transitivePackages) | Where-Object { $_.vulnerabilities }
+          })
+          if ($vulnerable.Count -ne 0) {
+            $vulnerable | ConvertTo-Json -Depth 8 | Write-Output
+            throw "Resolve vulnerable dependencies before public release"
+          }
+          Write-Output "Dependency audit: no vulnerable direct or transitive NuGet packages reported."
+      - shell: pwsh
+        run: ./tools/Package-Windows.ps1
+      - shell: pwsh
+        run: |
+          $env:UNDERCROFT_SMOKE_LOG = Join-Path $env:RUNNER_TEMP undercroft-smoke.log
+          $env:UNDERCROFT_UI_PREVIEW = Join-Path $env:RUNNER_TEMP undercroft-ui.png
+          $env:UNDERCROFT_FIXTURE_ADDRESS = Join-Path $env:RUNNER_TEMP undercroft-fixture.txt
+          $cacheRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Undercroft Receiver'
+          New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $cacheRoot 'directory.cache') -Value '<html>temporary error</html>' -Encoding utf8
+          $fixture = Start-Process dotnet -ArgumentList @('tests/bin/Release/net10.0/ReceiverSmoke.dll', '--serve-ui-fixture') -PassThru
+          try {
+            for ($i = 0; $i -lt 60 -and -not (Test-Path $env:UNDERCROFT_FIXTURE_ADDRESS); $i++) { Start-Sleep -Milliseconds 250 }
+            if (-not (Test-Path $env:UNDERCROFT_FIXTURE_ADDRESS)) { throw 'Loopback receiver fixture did not start' }
+            $env:UNDERCROFT_SMOKE_RX = (Get-Content $env:UNDERCROFT_FIXTURE_ADDRESS -Raw).Trim()
+            $app = Start-Process -FilePath "$PWD\out\Undercroft Receiver.exe" -ArgumentList '--smoke-ui' -PassThru
+            if (-not $app.WaitForExit(40000)) { $app.Kill(); throw 'UI test timed out' }
+            if (Test-Path $env:UNDERCROFT_SMOKE_LOG) { Get-Content $env:UNDERCROFT_SMOKE_LOG }
+            if ($app.ExitCode -ne 0) { throw "UI test failed with exit code $($app.ExitCode)" }
+          } finally {
+            if (-not $fixture.HasExited) { Stop-Process -Id $fixture.Id }
+          }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Undercroft-Windows-layout-preview
+          path: ${{ runner.temp }}/undercroft-ui*.png
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Undercroft-Receiver-Release-Package
+          path: |
+            dist/Undercroft-Receiver-Windows-x64.zip
+            dist/Undercroft-Receiver-Windows-x64.sha256
+          if-no-files-found: error
