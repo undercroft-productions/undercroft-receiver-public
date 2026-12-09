@@ -1,6 +1,6 @@
 # Undercroft Receiver
 
-> **New in 1.2:** Listen through UberSDR, tune your own SDRplay over the network, or explore remote FM radio. Audio-only receivers get a pulsing blue antenna instead of a blank waterfall.
+> **New in 1.3:** A black-glass faceplate with glowing green tubes, polished chrome controls, and a refreshed blue RF meter. The new [shortwave listening guide](#what-to-listen-to) has starter frequencies and weekly showtimes.
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
@@ -16,7 +16,7 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 > [!IMPORTANT]
 > **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
-[Download 1.2 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.2.0/Undercroft-Receiver-1.2-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.2.0). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
+[Download 1.3 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0/Undercroft-Receiver-1.3-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Quick start
 
