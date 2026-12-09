@@ -20,7 +20,7 @@ partial class ConsoleWindow {
  const int SourceStatusY=68, SourceStatusH=19;
  const int SourceCaptionY=91, SourceCaptionH=16;
  const int SourceInputY=110, SourceInputH=34;
- const int SourceActionsY=150, SourceActionsH=35;
+ const int DeckActionsY=150, DeckActionsH=35;
  static readonly int[] ChassisRows={122,202,55,0,57};
  Rectangle SourceCaptionBounds=>new(Px(13),Px(SourceCaptionY),Math.Max(1,sourceDeck.Width-Px(26)),Px(SourceCaptionH));
  string SourceCaption=>custom.Visible?"MANUAL ADDRESS":profile.Visible?"RECEIVER PROFILE":"SPECTRUM VIEW   /   BANDWIDTH AND ZOOM";
@@ -90,7 +90,7 @@ partial class ConsoleWindow {
    int w=tuneDeck.ClientSize.Width;
    Set(dial,Px(22),Px(33),Math.Max(1,w-Px(164)),Px(49));FitDigits();
    Set(tuningWheel,w-Px(84),Px(24),Px(72),Px(72));
-   RowOf(tuneDeck,120,35,(go,62),(mode,0),(ab,41),(less,33),(more,33));
+   RowOf(tuneDeck,DeckActionsY,DeckActionsH,(go,62),(mode,0),(ab,41),(less,33),(more,33));
   },dial,go,mode,ab,less,more,tuningWheel);
   tuneDeck.Paint+=(_,e)=>{
    var g=e.Graphics;DrawPlate(g,tuneDeck,"01","FREQUENCY  /  MODE");
@@ -109,11 +109,14 @@ partial class ConsoleWindow {
   };
   dial.TextChanged+=(_,_)=>FitDigits();
 
-  receiverStatus.AutoEllipsis=true;receiverStatus.Font=SmallUi;receiverStatus.TextAlign=ContentAlignment.MiddleLeft;receiverStatus.BackColor=Color.Transparent;
+  receiverStatus.Font=SmallUi;receiverStatus.BackColor=PanelInk;
+  Activated+=(_,_)=>receiverStatus.RefreshMotion();
+  Deactivate+=(_,_)=>receiverStatus.RefreshMotion();
+  Resize+=(_,_)=>receiverStatus.RefreshMotion();
   Install(sourceDeck,()=>{
    RowOf(sourceDeck,SourcePickerY,SourcePickerH,(receiver,0));
    RowOf(sourceDeck,SourceStatusY,SourceStatusH,(receiverStatus,0));
-   RowOf(sourceDeck,SourceActionsY,SourceActionsH,(link,130),(prior,92),(info,54));
+   RowOf(sourceDeck,DeckActionsY,DeckActionsH,(link,130),(prior,92),(info,54));
    if(custom.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(custom,0));
    else if(profile.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(profile,0));
    else RowOf(sourceDeck,SourceInputY,SourceInputH,(bandwidth,0),(zoomOut,39),(zoomIn,39));
@@ -313,14 +316,14 @@ partial class ConsoleWindow {
    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  }
  void DrawCalibration(Graphics g,int width){
-  int x=Px(13),end=width-Px(14),y=Px(161);
+  int x=Px(13),end=width-Px(14),y=Px(115);
   if(end-x<Px(166))return;
   Line(g,Rule,x,y,end,y);
   for(int i=0;i<=18;i++){
    int t=x+(end-x)*i/18;
    Line(g,i==9?Brass:Rule,t,y,t,y+Px(i%3==0?6:3));
   }
-  Plate(g,"PRECISION DIAL  /  HF",SmallUi,new Rectangle(x,Px(168),end-x,Px(12)),Active);
+  Plate(g,"PRECISION DIAL  /  HF",SmallUi,new Rectangle(x,Px(122),end-x,Px(12)),Active);
  }
  void DrawInset(Graphics g,Panel p){
   GlassFace(g,new Rectangle(0,0,p.Width-1,p.Height-1),false,Px(12));
@@ -410,6 +413,8 @@ partial class ConsoleWindow {
      throw new InvalidOperationException($"Overlapping controls: {controls[i].Text}, {controls[j].Text}.");
   }
   VerifySourceDeckCaption();
+  if(dial.Parent is not null&&Math.Abs(tuneDeck.PointToScreen(new Point(0,Px(DeckActionsY))).Y-sourceDeck.PointToScreen(link.Location).Y)>1)
+   throw new InvalidOperationException("Tuning and receiver action rows do not share a baseline.");
   var meter=SignalWindow;
   if(meter.Left<MastTitle.Right||meter.Right>masthead.ClientSize.Width-Px(195)||meter.Bottom>masthead.ClientSize.Height-Px(9))
    throw new InvalidOperationException("Signal meter overlaps the nameplate or the status instruments.");

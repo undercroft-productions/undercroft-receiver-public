@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Drawing.Drawing2D;
 using System.Text.Json;
 
-internal sealed record DeskPreferences(bool WeatherEnabled=false, WeatherPlace? Place=null, bool Fahrenheit=true, bool KeepOnTop=false);
+internal sealed record DeskPreferences(bool WeatherEnabled=false, WeatherPlace? Place=null, bool Fahrenheit=true, bool KeepOnTop=false, bool ScrollReceiverDetails=true);
 
 partial class ConsoleWindow {
  readonly Button deskSettingsButton=ButtonFor("Settings");
@@ -21,7 +21,7 @@ partial class ConsoleWindow {
    if(!UiSmoke&&File.Exists(DeskFile)&&JsonSerializer.Deserialize<DeskPreferences>(File.ReadAllText(DeskFile)) is { } found)
     deskPreferences=found.Place is { } saved&&!UsableWeatherPlace(saved)?found with{Place=null,WeatherEnabled=false}:found;
   }catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException){}
-  TopMost=deskPreferences.KeepOnTop;
+  TopMost=deskPreferences.KeepOnTop;receiverStatus.UseMotion(deskPreferences.ScrollReceiverDetails);
   UpdateWeatherReadout();
   weatherTimer.Tick+=async(_,_)=>await RefreshWeather();
   Shown+=async(_,_)=>{if(!UiSmoke){weatherTimer.Start();await RefreshWeather();}};
@@ -186,7 +186,7 @@ partial class ConsoleWindow {
    PaintState("Settings could not be saved.");return false;
   }
   bool changed=deskPreferences.Place!=prefs.Place||deskPreferences.WeatherEnabled!=prefs.WeatherEnabled;
-  deskPreferences=prefs;TopMost=prefs.KeepOnTop;
+  deskPreferences=prefs;TopMost=prefs.KeepOnTop;receiverStatus.UseMotion(prefs.ScrollReceiverDetails);
   if(changed){
    var prior=weatherRequest;weatherRequest=null;prior?.Cancel();
    latestWeather=null;weatherUpdated=null;weatherProblem="";
@@ -229,6 +229,7 @@ partial class ConsoleWindow {
  sealed class SettingsPane : Form {
   readonly CheckBox showWeather=new(){Text="Show local weather in the header",AutoSize=true};
   readonly CheckBox keepOnTop=new(){Text="Keep the receiver above other windows",AutoSize=true};
+  readonly CheckBox scrollReceiverDetails=new(){Text="Scroll long receiver details",AutoSize=true};
   readonly TextBox location=new(){PlaceholderText="US ZIP or city, region",Dock=DockStyle.Fill,MaxLength=100};
   readonly ComboBox choices=new PanelCombo(){Dock=DockStyle.Fill,DropDownWidth=380,DropDownStyle=ComboBoxStyle.DropDownList};
   readonly ComboBox units=new PanelCombo(){Width=125,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -260,19 +261,19 @@ partial class ConsoleWindow {
    Caption(attribution,"Weather: Open-Meteo (CC BY 4.0). Place lookup: GeoNames via Open-Meteo, or Zippopotam.us. No device location.",Dim,SmallUi);
    Caption(shortcuts,"Ctrl+, Settings    ·    Ctrl+L Tune    ·    Ctrl+Shift+C Copy frequency",Dim,SmallUi);
    Caption(hint,"",Dim,SmallUi);hint.AutoEllipsis=true;
-   foreach(var c in new Control[]{showWeather,keepOnTop,location,choices,units,find,hint,settingsSurface})
+   foreach(var c in new Control[]{showWeather,keepOnTop,scrollReceiverDetails,location,choices,units,find,hint,settingsSurface})
     if(c!=settingsSurface)c.Dock=DockStyle.None;
    location.AccessibleName="US ZIP or city, region";
    location.BackColor=ControlInk;location.ForeColor=Paper;location.BorderStyle=BorderStyle.FixedSingle;
    choices.AccessibleName="Matching towns and cities";choices.DisplayMember=nameof(WeatherPlace.Label);
    units.AccessibleName="Temperature units";units.Items.AddRange(new object[]{"Fahrenheit","Celsius"});units.SelectedIndex=prefs.Fahrenheit?0:1;
    foreach(var combo in new[]{choices,units}){combo.BackColor=ControlInk;combo.ForeColor=Paper;DesignCombo(combo);combo.HandleCreated+=(_,_)=>UseDarkChrome(combo);}
-   foreach(var box in new[]{showWeather,keepOnTop}){box.ForeColor=Paper;box.Margin=Padding.Empty;}
+   foreach(var box in new[]{showWeather,keepOnTop,scrollReceiverDetails}){box.ForeColor=Paper;box.Margin=Padding.Empty;}
    foreach(var button in new[]{find,scannerButton,feedsButton,backupButton,apply,back}){button.AutoSize=false;button.MinimumSize=Size.Empty;button.Padding=Padding.Empty;}
    scannerButton.Click+=(_,_)=>scanner();feedsButton.Click+=(_,_)=>feeds();backupButton.Click+=(_,_)=>backup();
    back.DialogResult=DialogResult.Cancel;
    if(apply is ConsoleButton cb)cb.Primary=true;
-   settingsRows=new Control[]{weatherSection,showWeather,location,find,choices,unitsCaption,units,hint,attribution,sectionRule,listeningSection,keepOnTop,scannerButton,feedsButton,backupButton,shortcuts,back,apply};
+   settingsRows=new Control[]{weatherSection,showWeather,location,find,choices,unitsCaption,units,hint,attribution,sectionRule,listeningSection,keepOnTop,scrollReceiverDetails,scannerButton,feedsButton,backupButton,shortcuts,back,apply};
    settingsSurface.Controls.AddRange(settingsRows);
    Controls.Add(settingsSurface);
    Shown+=(_,_)=>FitSettings();
@@ -280,7 +281,7 @@ partial class ConsoleWindow {
    settingsSurface.SizeChanged+=(_,_)=>{if(IsHandleCreated)FitSettings(false);};
    picked=prefs.Place;location.Text=picked?.Label??"";
    if(picked is not null){choices.Items.Add(picked);choices.SelectedIndex=0;}
-   showWeather.Checked=prefs.WeatherEnabled;keepOnTop.Checked=prefs.KeepOnTop;
+   showWeather.Checked=prefs.WeatherEnabled;keepOnTop.Checked=prefs.KeepOnTop;scrollReceiverDetails.Checked=prefs.ScrollReceiverDetails;
    AcceptButton=apply;CancelButton=back;
    void EnableWeather(){
     bool enabled=showWeather.Checked&&!locating;
@@ -313,7 +314,7 @@ partial class ConsoleWindow {
    location.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await Search();}};
    apply.Click+=(_,_)=>{
     if(showWeather.Checked&&picked is null){Hint("Find and select a location before applying.",true);location.Focus();return;}
-    Result=new(showWeather.Checked,showWeather.Checked?picked:null,units.SelectedIndex!=1,keepOnTop.Checked);
+    Result=new(showWeather.Checked,showWeather.Checked?picked:null,units.SelectedIndex!=1,keepOnTop.Checked,scrollReceiverDetails.Checked);
     DialogResult=DialogResult.OK;
    };
    FormClosed+=(_,_)=>lifetime.Cancel();
@@ -351,7 +352,8 @@ partial class ConsoleWindow {
    Full(attribution,Math.Max(line,live?attrH+P(3):2*line),9);
    Full(sectionRule,Math.Max(1,P(1)),8);
    Full(listeningSection,Math.Max(P(22),Measure("Ag",HeaderCaps)+P(3)),4);
-   Full(keepOnTop,Height(keepOnTop,23),7);
+   Full(keepOnTop,Height(keepOnTop,23),2);
+   Full(scrollReceiverDetails,Height(scrollReceiverDetails,23),7);
    int toolH=P(33),scannerW=Btn(scannerButton,130),feedW=Btn(feedsButton,113),backupW=Btn(backupButton,139);
    Put(scannerButton,x,y,scannerW,toolH);Put(feedsButton,x+scannerW+P(7),y,feedW,toolH);
    if(scannerW+feedW+backupW+P(14)>content){

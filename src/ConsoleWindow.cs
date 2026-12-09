@@ -40,7 +40,9 @@ sealed partial class ConsoleWindow : Form {
  readonly ComboBox receiver=new PanelCombo(), mode=new PanelCombo(), favorites=new PanelCombo();
  readonly Button link=ButtonFor("Start receiver"), rec=ButtonFor("● Record WAV"), save=ButtonFor("+ Favorite"), remove=ButtonFor("Remove");
  readonly TrackBar volume=new(){Minimum=0,Maximum=100,Value=40,TickStyle=TickStyle.None,Width=100,Height=40};
- readonly Label status=new(), clock=new(), spanLabel=new(), receiverStatus=new();
+ readonly Label status=new(), clock=new(), spanLabel=new();
+ readonly ReceiverTicker receiverStatus=new();
+ long tickerUpdated;
  readonly Spectrum spectrum=new();
  readonly System.Windows.Forms.Timer tick=new(){Interval=500};
  readonly List<Preset> presets;
@@ -55,6 +57,7 @@ sealed partial class ConsoleWindow : Form {
  string? fault;
  ReceiverEntry? connectedReceiver;
  string? receiverStateReason;
+ string? tickerReceiverNote;
 
  public ConsoleWindow(){
   var p=Read();
@@ -87,7 +90,7 @@ sealed partial class ConsoleWindow : Form {
   custom.KeyDown+=async (_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(radio is null)await Toggle();}};
   dial.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;ReadDial();}};
   go.Click+=(_,_)=>ReadDial();
-  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();var selected=ReceiverCapabilities.Mode(Protocol,(string)mode.SelectedItem!);if(!Equals(mode.SelectedItem,selected)){mode.SelectedItem=selected;return;}activeMode=selected;radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
+  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();var selected=ReceiverCapabilities.Mode(Protocol,(string)mode.SelectedItem!);if(!Equals(mode.SelectedItem,selected)){mode.SelectedItem=selected;return;}activeMode=selected;UpdateReceiverStrip();radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
   favorites.SelectionChangeCommitted+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i>=0){var preset=presets[i];ApplyDial(new(preset.Khz,preset.Mode));}};
   save.Click+=(_,_)=>AddFavorite();
   remove.Click+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i<0)return;presets.RemoveAt(i);FavoritesRefresh();Persist();};
@@ -95,7 +98,7 @@ sealed partial class ConsoleWindow : Form {
   volume.ValueChanged+=(_,_)=>{radio?.SetVolume(volume.Value/100f);Persist();};
   spectrum.TuneRequested+=f=>Tune(Math.Round(f/100)/10,false);
   spectrum.MouseWheel+=(_,e)=>Nudge(Math.Sign(e.Delta));
-  tick.Tick+=(_,_)=>{clock.Text=DateTime.UtcNow.ToString("HH:mm:ss 'UTC'");ScheduleTick();RefreshOnAirEvidence();};
+  tick.Tick+=(_,_)=>{clock.Text=DateTime.UtcNow.ToString("HH:mm:ss 'UTC'");ScheduleTick();RefreshOnAirEvidence();if(Environment.TickCount64-tickerUpdated>=15_000)UpdateReceiverStrip();};
   tick.Start(); FormClosing+=CloseGracefully;
   KeyDown+=(_,e)=>{if(e.Control&&e.Shift&&e.KeyCode==Keys.L){e.SuppressKeyPress=true;ShowListeningSetups();}
    else if(e.Control&&e.KeyCode==Keys.L){dial.Focus();dial.SelectAll();e.SuppressKeyPress=true;}
@@ -214,7 +217,7 @@ sealed partial class ConsoleWindow : Form {
   }
   if(Math.Abs(tuned-kHz)>.001)imageDecoder?.SourceChanged("Frequency changed");
   ResetOnAirSignal();
-  tuned=Math.Round(kHz,3);dial.Text=Format(tuned);radio?.SetFrequency(tuned*1000);
+  tuned=Math.Round(kHz,3);dial.Text=Format(tuned);UpdateReceiverStrip();radio?.SetFrequency(tuned*1000);
   if(center||Math.Abs(tuned*1000-spectrum.Center)>Span*.43)Recenter();
   spectrum.Carrier=tuned*1000;UpdatePassband();spectrum.Invalidate();if(!fromScan){if(old.Khz!=tuned)lastDial=old;Remember(new(tuned,activeMode));Persist();}
  }
@@ -257,20 +260,40 @@ sealed partial class ConsoleWindow : Form {
   mode.Enabled=bandwidth.Enabled=!busy&&capture is null&&Protocol!="FM-DX";
  }
  void UpdateReceiverStrip(){
-  string? address=null;
-  var rx=connectedReceiver;
-  if(rx is not null&&ReceiverCapabilities.TryAddress(rx.Protocol,rx.Address,out var route))address=route.Authority;
-  string identity=rx is null?"":(busy?"Target: ":"Active: ")+ShortReceiverName(rx)
-   +(address is not null&&!rx.Name.Equals(address,StringComparison.OrdinalIgnoreCase)?" · "+address:"");
+  tickerUpdated=Environment.TickCount64;
+  var rx=connectedReceiver??selectedRoute;
   var issue=receiverStateReason;
   string brief=issue?.Contains("full",StringComparison.OrdinalIgnoreCase)==true||issue?.Contains("busy",StringComparison.OrdinalIgnoreCase)==true
    ?"Receiver full or busy · try another":issue?.Contains("audio stalled",StringComparison.OrdinalIgnoreCase)==true
    ?"Audio stalled · try reconnecting":issue??"";
-  receiverStatus.Text=brief.Length>0?brief:identity;
+  var entries=new List<string>(6);
+  if(brief.Length>0)entries.Add(brief);
+  if(rx is not null){
+   entries.Add((busy?"Target: ":connectedReceiver is not null?"Active: ":"Selected: ")+ShortReceiverName(rx));
+   if(!string.IsNullOrWhiteSpace(rx.Place))entries.Add(rx.Place);
+   entries.Add(rx.Protocol);
+   if(ReceiverCapabilities.TryAddress(rx.Protocol,rx.Address,out var route)
+     &&!rx.Name.Equals(route.Authority,StringComparison.OrdinalIgnoreCase))entries.Add(route.Authority);
+   if(onAirAttempt is { } b&&MatchesOnAirDial(b)&&b.IsOn(DateTimeOffset.UtcNow)){
+    var title=Programme(b)?.Title;
+    entries.Add("Scheduled: "+(string.IsNullOrWhiteSpace(title)?b.Name:title+" · "+b.Name));
+   }
+  }
+  if(radio?.IsConnected==true&&IsTickerNotice(tickerReceiverNote))entries.Add(tickerReceiverNote!);
+  if(entries.Count==0)entries.Add("Enter a receiver address, or choose one in the library.");
+  string next=string.Join("   •   ",entries.Select(e=>string.Join(" ",e.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)))
+   .Select(e=>e.Length<=200?e:e[..199].TrimEnd()+"…").Where(e=>e.Length>0));
+  if(receiverStatus.Text!=next){
+   receiverStatus.Text=next;
+   receiverStatus.AccessibleName="Receiver information";
+   receiverStatus.AccessibleDescription=next;
+   details.SetToolTip(receiverStatus,next);
+  }
   receiverStatus.ForeColor=issue is not null?Red:Dim;
-  receiverStatus.AccessibleName=string.Join(". ",new[]{identity,issue}.Where(x=>!string.IsNullOrWhiteSpace(x)));
-  details.SetToolTip(receiverStatus,receiverStatus.AccessibleName);
  }
+ static bool IsTickerNotice(string? note)=>!string.IsNullOrWhiteSpace(note)&&
+  !note.StartsWith("Listening to ",StringComparison.OrdinalIgnoreCase)&&
+  !note.StartsWith("Connecting to ",StringComparison.OrdinalIgnoreCase);
  string ReceiverRangeHelp(){
   var (min,max)=ReceiverCapabilities.Range(Protocol);
   return Protocol=="KiwiSDR"?"Choose an OpenWebRX or SDRconnect receiver with matching coverage, or enter 10–30,000 kHz.":$"{Protocol} accepts {min:N0}–{max:N0} kHz.";
@@ -297,6 +320,7 @@ sealed partial class ConsoleWindow : Form {
   using var cancellation=new CancellationTokenSource();
   startCancellation=cancellation;busy=true;connectedReceiver=CurrentReceiver();
   var client=new RadioSession(Protocol,playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
+  tickerReceiverNote=null;
   PaintState("Connecting to "+uri.Authority+"…");
   var activity=new AudioActivity();
   spectrum.SetAudioActivity(activity);
@@ -309,7 +333,7 @@ sealed partial class ConsoleWindow : Form {
   string? receiverInfo=null;
   client.ReceiverInfo+=info=>Post(()=>{
    if(radio!=client)return;
-   receiverInfo=info;
+   receiverInfo=info;tickerReceiverNote=info;
    if(!busy&&fault is null&&capture is null)PaintState(info);
   });
   client.Profiles+=v=>Post(()=>{

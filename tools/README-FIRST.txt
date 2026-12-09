@@ -5,6 +5,10 @@ UNDERCROFT RECEIVER 1.4.1 | WINDOWS x64
 2. Extract ALL files from this ZIP to the same folder.
 3. Open Undercroft Receiver.exe.
 
+Use Settings → Scroll long receiver details to turn ticker motion off.
+Hover over the receiver line or Tab to it to pause. Scheduled show names
+are guide listings, not confirmations of what the receiver is hearing.
+
 The launcher is unsigned. It starts the managed application using your
 installed .NET runtime without administrator privileges. The runtime is
 not included. This is not a single-file installer; keep the DLLs and

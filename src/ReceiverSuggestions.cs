@@ -214,7 +214,7 @@ partial class ConsoleWindow {
    }else onAirFailure=ReceiverFailure(fault??status.Text);
   }finally{
    onAirConnecting=false;
-   if(!IsDisposed&&!closing)ShowRecommendation();
+   if(!IsDisposed&&!closing){ShowRecommendation();UpdateReceiverStrip();}
   }
  }
 }
