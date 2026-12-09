@@ -1,6 +1,6 @@
 # Undercroft Receiver
 
-> **New in 1.1:** UberSDR, My Shack via SDRconnect, and FM-DX. See the [receiver setup guide](docs/RECEIVERS.md).
+> **New in 1.2:** Listen through UberSDR, tune your own SDRplay over the network, or explore remote FM radio. Audio-only receivers get a pulsing blue antenna instead of a blank waterfall.
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
@@ -16,7 +16,7 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 > [!IMPORTANT]
 > **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
-[GitHub Releases](https://github.com/undercroft-productions/undercroft-receiver-public/releases) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
+[Download 1.2 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.2.0/Undercroft-Receiver-1.2-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.2.0). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Quick start
 
@@ -44,7 +44,18 @@ If the Desktop Runtime is present and the launcher still reports a startup error
 
 ## Features
 
-On audio-only receivers, a blue antenna pulses with the incoming audio in place of the waterfall.
+### New receivers in 1.2
+
+| Want to listen to… | Where to start |
+| --- | --- |
+| **Shortwave on UberSDR** | Go to **Receivers → Refresh**, choose **All**, and filter by **UberSDR**. Select a receiver, click **Listen**, and tune a frequency such as `9395 kHz` in **AM**. |
+| **A scheduled broadcast** | In **On Air**, select a listing and click **Find clearest**. It samples up to three eligible public UberSDRs. Signal strength relative to noise tells you where to try, not what station is on the frequency. |
+| **Your own SDRplay** | Enable the WebSocket Server in SDRconnect, then choose **Receivers → Starter → My Shack · SDRconnect**. For another computer on your network, add its address under **Add… → SDRconnect**. |
+| **Remote broadcast FM** | Go to **Receivers → Refresh**, filter by **FM-DX**, and try a tunable receiver. Enter a frequency such as `99.5 MHz`. Station text appears when the receiver supplies RDS. |
+
+The **LIVE AUDIO** antenna pulses with incoming audio on UberSDR, FM-DX, and other audio-only connections. It is not an RF strength meter. Receivers that provide spectrum still show the real waterfall. See the [receiver setup guide](docs/RECEIVERS.md) for details.
+
+### At the listening desk
 
 | At the desk | What it does |
 | --- | --- |
@@ -79,6 +90,8 @@ On audio-only receivers, a blue antenna pulses with the incoming audio in place 
 
 ## Field guides
 
+- [UberSDR, Find clearest, SDRconnect, and FM-DX](docs/RECEIVERS.md)
+
 - [Preset banks and scanning](docs/PRESETS.md)
 - [Saved listening setups](docs/LISTENING-SETUPS.md)
 - [Settings, weather, and data providers](docs/SETTINGS.md)
@@ -102,4 +115,4 @@ A normal SDK build places the app under `src/bin/Release`. The packaging script 
 
 ## License & credits
 
-[MIT](LICENSE). Receiver code was adapted from [KiwiDX](https://github.com/noakmilo/KiwiDX) with its [original license](THIRD-PARTY-KIWIDX.txt) preserved. Audio uses [NAudio](https://github.com/naudio/NAudio). Directory and schedule data come from [Receiverbook](https://www.receiverbook.de/map), [EiBi](https://www.eibispace.de/), [HFCC](https://new.hfcc.org/data/), [WRMI](https://wrmi.net/schedule/), and [WBCQ](https://www.wbcq.com/schedule/); these datasets are not bundled. Optional weather uses [Open-Meteo](https://open-meteo.com/), subject to its free noncommercial endpoint terms. See the full [third-party notices and provider notes](docs/THIRD-PARTY.md).
+[MIT](LICENSE). Receiver code was adapted from [KiwiDX](https://github.com/noakmilo/KiwiDX) with its [original license](THIRD-PARTY-KIWIDX.txt) preserved. Audio uses [NAudio](https://github.com/naudio/NAudio), and UberSDR decompression uses [ZstdSharp](https://github.com/oleg-st/ZstdSharp). Directory and schedule data come from [Receiverbook](https://www.receiverbook.de/map), [EiBi](https://www.eibispace.de/), [HFCC](https://new.hfcc.org/data/), [WRMI](https://wrmi.net/schedule/), and [WBCQ](https://www.wbcq.com/schedule/); these datasets are not bundled. Optional weather uses [Open-Meteo](https://open-meteo.com/), subject to its free noncommercial endpoint terms. See the full [third-party notices and provider notes](docs/THIRD-PARTY.md).
