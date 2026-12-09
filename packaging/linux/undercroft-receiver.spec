@@ -11,7 +11,7 @@ Requires:       openal-soft, fontconfig, freetype, libX11, libICE, libSM, libXex
 Requires:       libXi, libXrandr, libXcursor, libxcb, libXrender, ca-certificates
 # Keep the already published runtime identical among the three package formats.
 %global __os_install_post %{nil}
-%global _binary_payload w6.xzdio
+%global _binary_payload w4.xzdio
 %global _rpmformat 4
 
 %description

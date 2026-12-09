@@ -13,10 +13,10 @@ static class Glass
         StartPoint = new RelativePoint(0,0,RelativeUnit.Relative), EndPoint=new RelativePoint(0,1,RelativeUnit.Relative),
         GradientStops=new GradientStops { new(Color.Parse(top),0),new(Color.Parse(bottom),1) }
     };
-    public static FormattedText Label(string value,double size,IBrush brush,string font="Avenir Next",bool bold=false)
+    public static FormattedText Label(string value,double size,IBrush brush,string font=RadioWindow.BodyFont,bool bold=false)
         => new(value,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
             new Typeface(new FontFamily(font),FontStyle.Normal,bold?FontWeight.DemiBold:FontWeight.Normal),size,brush);
-    public static void Text(DrawingContext c,string value,double x,double y,double size,IBrush brush,string font="Avenir Next",bool bold=false)
+    public static void Text(DrawingContext c,string value,double x,double y,double size,IBrush brush,string font=RadioWindow.BodyFont,bool bold=false)
         => c.DrawText(Label(value,size,brush,font,bold),new Point(x,y));
 }
 sealed class DialFace : Control
@@ -46,11 +46,11 @@ sealed class DialFace : Control
         c.DrawLine(Glass.Pen("#697981"),new Point(18,10),new Point(Bounds.Width-18,10));
         double meterX = Bounds.Width-295-Math.Clamp(Bounds.Width-640,181,375);
         const int titleX = 21;
-        var title = Glass.Label("Undercroft Receiver",29,green,"Georgia",true);
+        var title = Glass.Label("Undercroft Receiver",29,green,RadioWindow.TitleFont,true);
         if (title.Width > meterX-titleX-14)
-            title = Glass.Label("Undercroft Receiver",29*Math.Clamp((meterX-titleX-14)/title.Width,0.5,1),green,"Georgia",true);
+            title = Glass.Label("Undercroft Receiver",29*Math.Clamp((meterX-titleX-14)/title.Width,0.5,1),green,RadioWindow.TitleFont,true);
         c.DrawText(title,new Point(titleX,28));
-        Glass.Text(c,"SHORTWAVE TUNER   /   MAC BETA 2",23,73,11,dim);
+        Glass.Text(c,"SHORTWAVE TUNER   /   "+RadioWindow.PlatformTitle.ToUpperInvariant(),23,73,11,dim);
         double right=Bounds.Width-20;
         c.DrawRectangle(State==2?auburn:standby,Glass.Pen(State==2?"#FF885B":"#694740"),
             new Rect(right-109,26,104,31),6,6,State==2?new BoxShadows(new BoxShadow { Blur=15, Color=Color.Parse("#A8D04A27") }):default);
@@ -82,11 +82,11 @@ sealed class DialFace : Control
             double ratio=i/24.0; var p=Mark(ratio);
             if(i>0)c.DrawLine(tick,last,p);
             c.DrawLine(tick,p,Mark(ratio,i%6==0?6:3));
-            if(i%6==0) Glass.Text(c,(-120+i*90/24).ToString(CultureInfo.InvariantCulture),p.X-10,p.Y-15,9,dialInk,"Menlo");
+            if(i%6==0) Glass.Text(c,(-120+i*90/24).ToString(CultureInfo.InvariantCulture),p.X-10,p.Y-15,9,dialInk,RadioWindow.DialFont);
             last=p;
         }
         c.DrawLine(needle,new Point(mx,89),Mark(Math.Clamp((shown+120)/90,0,1),1));
-        Glass.Text(c,"RF SIGNAL  /  dBm",mx-45,73,10,dialInk,"Avenir Next",true);
+        Glass.Text(c,"RF SIGNAL  /  dBm",mx-45,73,10,dialInk,RadioWindow.BodyFont,true);
     }
 }
 sealed class TuningDisplay : Control
@@ -195,7 +195,7 @@ sealed class TuningDisplay : Control
             double x=10+(w-20)*i/4, span=30_000_000/Math.Pow(2,zoom);
             if(i is >0 and <4 && i!=2) c.DrawLine(Line,new Point(x,24),new Point(x,row));
             string label=((hz+(i-2)*span/4)/1000).ToString("0.0",CultureInfo.InvariantCulture);
-            Glass.Text(c,label,Math.Clamp(x-21,8,w-58),6,10,Dim,"Menlo");
+            Glass.Text(c,label,Math.Clamp(x-21,8,w-58),6,10,Dim,RadioWindow.DialFont);
         }
         if(trace is not { Length:>0 } data) return;
         var path=new StreamGeometry();

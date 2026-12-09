@@ -58,12 +58,12 @@ Description: Desktop listening console for KiwiSDR and UberSDR
  for X11 or XWayland; no separate .NET installation is required.
 CONTROL
 deb="$dest/${app}_${version}~beta1-1_amd64.deb"
-dpkg-deb --root-owner-group -Zxz --build "$stage" "$deb"
+dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$deb"
 rm -rf "$stage/DEBIAN"
 
 # Fedora / Enterprise Linux (OpenAL Soft may require an additional repository).
 rpmwork="$temp/rpm"
-rpmbuild -bb --target x86_64 --define "_topdir $rpmwork" --define "stagedir $stage" "packaging/linux/$app.spec"
+rpmbuild -bb --target x86_64 --define "_topdir $rpmwork" --define "_dbpath $rpmwork/db" --define "stagedir $stage" "packaging/linux/$app.spec"
 rpm="$dest/$app-$version-0.1.beta1.x86_64.rpm"
 cp "$rpmwork/RPMS/x86_64/$(basename "$rpm")" "$rpm"
 
@@ -109,5 +109,5 @@ if command -v bsdtar >/dev/null; then
 else
     entries=(.PKGINFO usr)
 fi
-tar -C "$stage" --sort=name --numeric-owner --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" -cf - "${entries[@]}" | zstd -q -f -19 -T2 -o "$arch"
+tar -C "$stage" --sort=name --numeric-owner --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" -cf - "${entries[@]}" | zstd -q -f -12 -T2 -o "$arch"
 (cd "$dest" && sha256sum "$(basename "$deb")" "$(basename "$rpm")" "$(basename "$arch")" > SHA256SUMS)
