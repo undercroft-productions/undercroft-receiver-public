@@ -61,15 +61,14 @@ partial class ConsoleWindow {
    RectGlow(g,r,Color.FromArgb(34,168,255),7,7);
    var bezel=Rectangle.Inflate(r,Px(5),Px(5));
    using var bezelShape=Round(bezel,Px(8));
-   using var steel=new LinearGradientBrush(bezel,Color.FromArgb(134,158,166),Color.FromArgb(55,82,99),LinearGradientMode.Vertical){
-    InterpolationColors=new ColorBlend{Positions=new[]{0f,.06f,.3f,.91f,1f},Colors=new[]{Color.FromArgb(184,201,209),Color.FromArgb(55,73,87),Color.FromArgb(17,24,30),Color.FromArgb(11,17,23),Color.FromArgb(76,111,130)}}};
+   using var steel=PolishedMetal(bezel);
    g.FillPath(steel,bezelShape);
    using var outerLine=new Pen(Color.FromArgb(124,4,7,10));g.DrawPath(outerLine,bezelShape);
    using var glassShape=Round(r,Px(5));
    using var face=new LinearGradientBrush(r,Color.FromArgb(29,74,114),Color.FromArgb(10,25,42),LinearGradientMode.Vertical){
     InterpolationColors=new ColorBlend{Positions=new[]{0f,.11f,.58f,.88f,1f},Colors=live?
-     new[]{Color.FromArgb(29,105,171),Color.FromArgb(89,190,243),Color.FromArgb(39,139,206),Color.FromArgb(7,48,91),Color.FromArgb(8,30,52)}:
-     new[]{Color.FromArgb(21,57,86),Color.FromArgb(46,100,143),Color.FromArgb(32,76,111),Color.FromArgb(11,33,53),Color.FromArgb(8,24,42)}}};
+     new[]{Color.FromArgb(25,126,207),Color.FromArgb(88,205,255),Color.FromArgb(31,155,236),Color.FromArgb(14,91,166),Color.FromArgb(9,45,83)}:
+     new[]{Color.FromArgb(25,70,104),Color.FromArgb(65,137,184),Color.FromArgb(43,108,158),Color.FromArgb(20,63,105),Color.FromArgb(12,37,63)}}};
    g.FillPath(face,glassShape);
    using var lip=new Pen(Color.FromArgb(91,170,227,252));g.DrawPath(lip,glassShape);
    g.SetClip(glassShape,CombineMode.Intersect);
@@ -108,7 +107,8 @@ partial class ConsoleWindow {
    bool relative=live&&rfRelative&&ReferenceEquals(radio,rfOwner);
    var label=new Rectangle(r.X+Px(3),r.Bottom-Px(19),r.Width-Px(9),Px(16));
    string reading=live&&ReferenceEquals(radio,rfOwner)&&double.IsFinite(rfReadoutDb)?
-    $"RF  {rfReadoutDb:0} {(relative?"dB REL":"dBm")}":"RF   —";
+    $"{rfReadoutDb:0} {(relative?"dB REL":"dBm")}":"—";
+   Type(g,"R F   S I G N A L",SmallUi,new Rectangle(r.X+Px(9),label.Y,Math.Max(0,r.Width/2-Px(10)),label.Height),Color.FromArgb(196,236,255),TextFormatFlags.VerticalCenter);
    Type(g,reading,SmallUi,label,Color.FromArgb(206,239,255),TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
   }finally{g.Restore(state);}
  }

@@ -3,9 +3,9 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 partial class ConsoleWindow {
- static readonly Font NameplateType=new("Georgia",26,FontStyle.Bold);
+ static readonly Font NameplateType=new("Georgia",27,FontStyle.Bold);
  static readonly Font NameplateSmall=new("Georgia",21,FontStyle.Bold);
- static readonly Font PlateType=new("Bahnschrift SemiBold",10);
+ static readonly Font PlateType=new("Bahnschrift SemiCondensed",10,FontStyle.Bold);
  static readonly Font DialMono=new("Consolas",35,FontStyle.Bold);
  static readonly Font[] InstrumentDigits={DialMono,new("Consolas",30,FontStyle.Bold),new("Consolas",26,FontStyle.Bold),new("Consolas",22,FontStyle.Bold),new("Consolas",18,FontStyle.Bold),new("Consolas",15,FontStyle.Bold),new("Consolas",12,FontStyle.Bold),new("Consolas",10,FontStyle.Bold)};
  sealed class InstrumentGlass : Panel {public InstrumentGlass(){DoubleBuffered=true;ResizeRedraw=true;}}
@@ -86,11 +86,11 @@ partial class ConsoleWindow {
    RowOf(tuneDeck,102,35,(go,62),(mode,0),(ab,41),(less,33),(more,33));
   },dial,go,mode,ab,less,more,tuningWheel);
   tuneDeck.Paint+=(_,e)=>{
-   var g=e.Graphics;DrawPlate(g,tuneDeck,"01","TUNING");
+   var g=e.Graphics;DrawPlate(g,tuneDeck,"01","FREQUENCY  /  MODE");
    var r=new Rectangle(Px(12),Px(29),tuneDeck.Width-Px(97),Px(56));
    if(r.Width>Px(22)){
-    EllipseGlow(g,Rectangle.Inflate(r,Px(28),Px(17)),Color.FromArgb(221,54,20),107);
-  RectGlow(g,r,Active,5,8);
+    EllipseGlow(g,Rectangle.Inflate(r,Px(28),Px(17)),Color.FromArgb(61,153,75),57);
+    RectGlow(g,r,Active,5,8);
     Rounded(g,r,DialWell,Px(5));
     EllipseGlow(g,new Rectangle(r.X+Px(2),r.Y+Px(5),Math.Min(r.Width-Px(4),Px(310)),r.Height-Px(10)),Active,34);
     using var edge=Round(r,Px(8));
@@ -119,7 +119,7 @@ partial class ConsoleWindow {
    FitInstrument();sourceDeck.Invalidate();memoryDeck.Invalidate();
   }
   sourceDeck.Paint+=(_,e)=>{
-   var g=e.Graphics;DrawPlate(g,sourceDeck,"02","RECEIVER CONNECTION");
+   var g=e.Graphics;DrawPlate(g,sourceDeck,"02","RECEIVER  /  INPUT");
    Plate(g,custom.Visible?"MANUAL ADDRESS":profile.Visible?"RECEIVER PROFILE":"SPECTRUM VIEW   /   BANDWIDTH AND ZOOM",
     HeaderCaps,new Rectangle(Px(13),Px(71),Math.Max(1,sourceDeck.Width-Px(26)),Px(14)),Active);
   };
@@ -142,7 +142,7 @@ partial class ConsoleWindow {
   audioRail.BackColor=PanelInk;
   audioRail.Controls.Add(audioWheel);
   audioRail.Paint+=(_,e)=>{
-   Plate(e.Graphics,"VOLUME",SmallUi,new Rectangle(Px(53),Px(6),Px(53),Px(17)),Dim);
+   Plate(e.Graphics,"VOLUME",SmallUi,new Rectangle(Px(53),Px(6),Px(53),Px(17)),LegendGreen);
    Plate(e.Graphics,$"{volume.Value:00}",PlateType,new Rectangle(Px(54),Px(24),Px(46),Px(17)),Active);
   };
   Install(monitorDeck,()=>{
@@ -238,7 +238,7 @@ partial class ConsoleWindow {
    return new Rectangle(w-Px(205)-width,Px(14),width,Px(84));
   }
  }
- Rectangle MastTitle=>new(Px(75),Px(19),Math.Max(1,SignalWindow.Left-Px(93)),Px(45));
+ Rectangle MastTitle=>new(Px(75),Px(15),Math.Max(1,Math.Min(SignalWindow.Left,TubeWindow.Left)-Px(87)),Px(44));
  const string MastTitleText="Undercroft Receiver";
  void FitMasthead(){
   int x=Px(77),buttonX=Math.Max(Px(195),SignalWindow.Left-Px(111));
@@ -254,17 +254,19 @@ partial class ConsoleWindow {
   GlassFace(g,new Rectangle(1,0,w-2,h-Px(5)),true,Px(9));
   EllipseGlow(g,new Rectangle(Px(27),-Px(13),Math.Min(Px(550),SignalWindow.Left-Px(25)),Px(129)),Color.FromArgb(56,161,104),55);
   if(Icon is not null)g.DrawIcon(Icon,new Rectangle(Px(17),Px(24),Px(45),Px(45)));
-  var mastColor=Color.FromArgb(148,241,158);
+  var mastColor=Color.FromArgb(155,247,151);
   var title=MastTitle;
   Plate(g,MastTitleText,MastFont(g),new Rectangle(title.X+1,title.Y+1,title.Width,title.Height),Color.FromArgb(28,97,55));
   Plate(g,MastTitleText,MastFont(g),title,mastColor);
-  Plate(g,"U R – 0 1    /    S H O R T W A V E   T U N E R",SmallUi,new Rectangle(Px(77),Px(103),Math.Max(1,SignalWindow.Left-Px(95)),Px(13)),Color.FromArgb(147,179,173));
+  Plate(g,"U R - 0 1   /   S H O R T W A V E   T U N E R",SmallUi,new Rectangle(Px(77),Px(103),Math.Max(1,SignalWindow.Left-Px(95)),Px(15)),LegendGreen);
+  bool live=radio?.IsConnected==true&&!busy;
+  DrawTubeWindow(g,TubeWindow,live);
   var plaque=new Rectangle(w-Px(172),Px(18),Px(145),Px(31));
   DrawOnAirPlaque(g,plaque);
-  var badge=new Rectangle(plaque.X,Px(64),plaque.Width,Px(27));
+  bool compact=TubeWindow.Left>=SignalWindow.Right;
+  var badge=new Rectangle(plaque.X,Px(compact?96:64),plaque.Width,Px(compact?21:27));
   Rounded(g,badge,Color.FromArgb(12,21,20),Px(9));
-  bool live=radio?.IsConnected==true&&!busy;
-  var lamp=new Rectangle(badge.X+Px(10),badge.Y+Px(10),Px(7),Px(7));
+  var lamp=new Rectangle(badge.X+Px(10),badge.Y+(badge.Height-Px(7))/2,Px(7),Px(7));
   if(live)EllipseGlow(g,Rectangle.Inflate(lamp,Px(8),Px(8)),Active,155);
   using var led=new SolidBrush(live?Active:busy?Brass:Dim);
   g.FillEllipse(led,lamp);
@@ -321,7 +323,7 @@ partial class ConsoleWindow {
    using var edge=Round(r,radius);
    using var glass=new LinearGradientBrush(r,PanelInk,PanelInk,LinearGradientMode.Vertical){
     InterpolationColors=new ColorBlend{Positions=new[]{0f,.26f,.68f,1f},
-     Colors=full?new[]{Color.FromArgb(35,45,52),Color.FromArgb(24,33,38),PanelInk,PanelInk}
+     Colors=full?new[]{Color.FromArgb(24,29,30),Color.FromArgb(12,16,17),Color.FromArgb(7,12,12),PanelInk}
                 :new[]{Color.FromArgb(22,28,31),Color.FromArgb(20,25,28),PanelInk,PanelInk}}};
    g.FillPath(glass,edge);
    if(full){
@@ -358,7 +360,7 @@ partial class ConsoleWindow {
  void DrawPlate(Graphics g,Panel p,string channel,string title){
   DrawInset(g,p);
   Plate(g,channel,PlateType,new Rectangle(Px(13),Px(4),Px(29),Px(23)),Brass);
-  Plate(g,title,PlateType,new Rectangle(Px(45),Px(4),Math.Max(1,p.Width-Px(60)),Px(23)),Active);
+  Plate(g,title,PlateType,new Rectangle(Px(45),Px(4),Math.Max(1,p.Width-Px(60)),Px(23)),LegendGreen);
  }
  void DrawFooter(Graphics g){
   int h=footerDeck.ClientSize.Height,w=footerDeck.ClientSize.Width;
@@ -400,6 +402,10 @@ partial class ConsoleWindow {
   var meter=SignalWindow;
   if(meter.Left<MastTitle.Right||meter.Right>masthead.ClientSize.Width-Px(195)||meter.Bottom>masthead.ClientSize.Height-Px(9))
    throw new InvalidOperationException("Signal meter overlaps the nameplate or the status instruments.");
+  var tubeBay=TubeWindow;
+  if(!masthead.ClientRectangle.Contains(tubeBay)||tubeBay.IntersectsWith(meter)||tubeBay.IntersectsWith(MastTitle)||
+     masthead.Controls.Cast<Control>().Any(c=>c.Visible&&tubeBay.IntersectsWith(c.Bounds)))
+   throw new InvalidOperationException("Tube bay overlaps the nameplate or a live control.");
   VerifyRfMeterMotion();
   if(SignalPosition(-160)!=0||SignalPosition(-80)!=.5||SignalPosition(-20)!=1||SignalPosition(double.NaN)!=0)
    throw new InvalidOperationException("Signal meter scale is not clamped.");

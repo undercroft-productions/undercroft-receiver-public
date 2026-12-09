@@ -197,7 +197,20 @@ partial class ConsoleWindow {
    var old=g.SmoothingMode;
    g.SmoothingMode=SmoothingMode.AntiAlias;
    using var shape=Round(r,radius);
-   using(var glass=new LinearGradientBrush(r,top,bottom,LinearGradientMode.Vertical))g.FillPath(glass,shape);
+   using(var metal=PolishedMetal(r,Enabled))g.FillPath(metal,shape);
+   int bevel=Math.Max(1,(int)Math.Round(2*DeviceDpi/96d));
+   var cap=Rectangle.Inflate(r,-bevel,-bevel);
+   if(pressed)cap.Y++;
+   if(cap.Width>1&&cap.Height>1){
+    using var inset=Round(cap,Math.Max(1,radius-bevel));
+    using var glass=new LinearGradientBrush(cap,top,bottom,LinearGradientMode.Vertical);
+    if(Enabled&&!Primary&&!StopAction&&!Selected){
+     glass.InterpolationColors=new ColorBlend{Positions=new[]{0f,.48f,.52f,1f},Colors=new[]{
+      over?Color.FromArgb(68,78,78):Color.FromArgb(47,54,54),Color.FromArgb(22,28,28),
+      Color.FromArgb(14,19,19),Color.FromArgb(24,30,29)}};
+    }
+    g.FillPath(glass,inset);
+   }
    if(Enabled&&!pressed&&(Selected||StopAction)){
     var saved=g.Save();
     try{
@@ -207,14 +220,14 @@ partial class ConsoleWindow {
    }
    if(r.Width>8&&r.Height>8){
     var rimColor=!Enabled?Color.FromArgb(35,49,55):Primary?Color.FromArgb(179,241,193):
-     StopAction?Color.FromArgb(190,102,73):Selected?Color.FromArgb(98,181,129):over?Color.FromArgb(103,128,139):Color.FromArgb(54,70,78);
+     StopAction?Color.FromArgb(190,102,73):Selected?Color.FromArgb(98,181,129):over?Color.FromArgb(192,209,207):Color.FromArgb(89,99,98);
     using(var rim=new Pen(rimColor))g.DrawPath(rim,shape);
     if(Enabled&&!pressed){
      var inner=Rectangle.Inflate(r,-2,-2);using var reflection=Round(inner,Math.Max(1,radius-2));
-     var cap=new Rectangle(inner.X,inner.Y,inner.Width,Math.Max(2,inner.Height/2));
+     var reflectionCap=new Rectangle(inner.X,inner.Y,inner.Width,Math.Max(2,inner.Height/2));
      var saved=g.Save();
      try{
-      g.SetClip(cap,CombineMode.Intersect);
+      g.SetClip(reflectionCap,CombineMode.Intersect);
       using var sheen=new Pen(Color.FromArgb(Primary?103:25,221,245,252));g.DrawPath(sheen,reflection);
      }finally{g.Restore(saved);}
     }

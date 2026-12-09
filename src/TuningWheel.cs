@@ -50,10 +50,9 @@ partial class ConsoleWindow {
    g.SmoothingMode=SmoothingMode.AntiAlias;
    var r=new Rectangle((Width-d)/2,(Height-d)/2,d,d);
    using var shadow=new SolidBrush(Color.FromArgb(225,6,8,9));g.FillEllipse(shadow,r.X-px(1),r.Y+px(2),d+px(2),d);
-   using(var ring=new LinearGradientBrush(r,Color.LightGray,Color.Gray,LinearGradientMode.Vertical){
-    InterpolationColors=new ColorBlend{Positions=new[]{0f,.14f,.35f,.54f,.80f,1f},Colors=new[]{
-     Color.FromArgb(241,245,245),Color.FromArgb(108,121,126),Color.FromArgb(187,200,203),
-     Color.FromArgb(53,64,69),Color.FromArgb(32,39,42),Color.FromArgb(127,146,150)}}})g.FillEllipse(ring,r);
+   using(var ring=PolishedMetal(r,Enabled))g.FillEllipse(ring,r);
+   using(var gleam=new Pen(Color.FromArgb(210,232,232,226),Math.Max(1,1.15f*DeviceDpi/96)))
+    g.DrawArc(gleam,Rectangle.Inflate(r,-px(1),-px(1)),203,125);
    var knurl=Rectangle.Inflate(r,-px(3),-px(3));
    using var grip=new SolidBrush(Color.FromArgb(16,23,26));g.FillEllipse(grip,knurl);
    float cx=r.X+d/2f,cy=r.Y+d/2f,outer=d/2f-px(4);
