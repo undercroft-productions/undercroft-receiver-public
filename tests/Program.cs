@@ -36,20 +36,21 @@ var observed=new ConcurrentQueue<string>();
 string faultMode="";
 app.UseWebSockets();
 app.MapGet("/fixture-commands",()=>Results.Text(string.Join("\n",observed)));
-app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next=="busy"?"busy":"");return Results.NoContent();});
+app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next is "busy" or "hold"?next:"");return Results.NoContent();});
 app.MapGet("/status",()=>Results.Text("name=Loopback test receiver\nusers=1\nusers_max=4\n"));
 app.Map("/ws/kiwi/{id}/{**channel}",async context=>{
  using var ws=await context.WebSockets.AcceptWebSocketAsync();
  using var stop=new CancellationTokenSource();
  bool waterfall=context.Request.Path.Value!.EndsWith("/W/F");
  string simulation=Volatile.Read(ref faultMode);
- if(simulation!="busy")await ws.SendAsync(Encoding.ASCII.GetBytes(waterfall?"MSG wf_setup=1":"MSG audio_rate=12000"),WebSocketMessageType.Binary,true,stop.Token);
+ if(simulation is not ("busy" or "hold"))await ws.SendAsync(Encoding.ASCII.GetBytes(waterfall?"MSG wf_setup=1":"MSG audio_rate=12000"),WebSocketMessageType.Binary,true,stop.Token);
  var send=Task.Run(async ()=>{
   byte[] b=new byte[waterfall?1040:522];
   Encoding.ASCII.GetBytes(waterfall?"W/F":"SND").CopyTo(b,0);
   if(waterfall)Array.Fill(b,(byte)145,16,b.Length-16);
   else {b[3]=128;b[8]=1;b[9]=214; for(int i=10;i<b.Length;i+=2){b[i]=0xe8;b[i+1]=3;}}
   try{
+   if(simulation=="hold"){await Task.Delay(Timeout.Infinite,stop.Token);return;}
    if(simulation=="busy"){
     if(!waterfall)await ws.SendAsync(Encoding.ASCII.GetBytes("MSG too_busy=4"),WebSocketMessageType.Binary,true,stop.Token);
     await Task.Delay(Timeout.Infinite,stop.Token);return;
@@ -84,7 +85,7 @@ app.Map("/open/ws",async context=>{
   string raw=Encoding.UTF8.GetString(buf,0,msg.Count);
   if(raw.Contains("connectionproperties")){
    async Task Send(string content)=>await socket.SendAsync(Encoding.UTF8.GetBytes(content),WebSocketMessageType.Text,true,CancellationToken.None);
-   await Send("""{"type":"profiles","value":[{"id":"test","name":"Test HF"}]}""");
+   await Send("""{"type":"profiles","value":[{},{"id":"test","name":"Test HF"}]}""");
    await Send("""{"type":"config","value":{"center_freq":15770000,"samp_rate":40000,"audio_compression":"none","fft_compression":"none","sdr_id":"mock","profile_id":"hf"}}""");
    await Send("""{"type":"smeter","value":0}""");
    await Send("""{"type":"smeter","value":1e-8}""");
@@ -96,6 +97,7 @@ app.Map("/open/ws",async context=>{
   }
  }
 });
+AudioFreshnessChecks.AddFixtures(app);
 await app.StartAsync();
 var address=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
 if(args.Contains("--serve-ui-fixture")){
@@ -108,6 +110,7 @@ if(!ReceiverCapabilities.Accepts("SDRconnect",119400)||ReceiverCapabilities.Acce
   !ReceiverCapabilities.TryAddress("SDRconnect","ws://127.0.0.1:5454",out _)||
   ReceiverCapabilities.TryAddress("SDRconnect","ws://user:pass@host.example",out _))
  throw new InvalidOperationException("Receiver preview band/mode isolation failed.");
+await AudioFreshnessChecks.VerifyAsync(address);
 await SdrConnectChecks.RunAsync();
 await FmDxChecks.VerifyAsync();
 await UberSdrChecks.RunAsync();
@@ -189,7 +192,9 @@ if(directory.Count!=Catalog.Featured.Length+1||directory[^1].Name!="Alpha & Beta
 var mixedDirectory=Discovery.ParseDirectory("""<script>var receivers = [null,{"label":"Receiver with incomplete map data","location":{"coordinates":[null,39]},"receivers":[null,{"label":"Still usable","type":"KiwiSDR","url":"https://example.org:8073"}]}];</script>""");
 if(mixedDirectory.Count!=Catalog.Featured.Length+1||mixedDirectory[^1].Name!="Still usable"||mixedDirectory[^1].Lat is not null)
  throw new Exception("Directory must retain valid receivers when optional coordinates are missing.");
-var b=Discovery.ParseSchedule("9395;2300-0100;Mo;USA;Test;E;NAm;;1;;")[0];
+var finiteRows=Discovery.ParseSchedule("NaN;2300-0100;Mo;USA;Bad;E;NAm;;1;;\n9395;2300-0100;Mo;USA;Test;E;NAm;;1;;");
+if(finiteRows.Count!=1||finiteRows[0].Khz!=9395)throw new Exception("On Air accepted a nonfinite frequency.");
+var b=finiteRows[0];
 if(!b.IsOn(new DateTimeOffset(2026,12,8,0,30,0,TimeSpan.Zero))||b.IsOn(new DateTimeOffset(2026,12,9,0,30,0,TimeSpan.Zero)))throw new Exception("UTC/day crossover failed.");
 if(Discovery.Season(new DateTime(2026,12,8))!="b26"||Discovery.Season(new DateTime(2027,1,1))!="b26")throw new Exception("Season mapping failed.");
 if(Environment.GetEnvironmentVariable("UNDERCROFT_DIRECTORY_FIXTURE") is string dirFile)

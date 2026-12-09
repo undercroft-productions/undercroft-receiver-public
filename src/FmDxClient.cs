@@ -41,10 +41,10 @@ internal sealed class FmDxClient : IPreviewReceiverClient
     public event Action<double>? Level { add { } remove { } }
     public event Action<string>? Disconnected, Status;
 
-    public async Task ConnectAsync(string address, double hz, string mode, int bandwidth)
+    public async Task ConnectAsync(string address, double hz, string mode, int bandwidth, CancellationToken cancellationToken = default)
     {
         var uri = FmDxWire.BaseUri(address);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(20));
         try
         {
@@ -65,7 +65,7 @@ internal sealed class FmDxClient : IPreviewReceiverClient
                 Tune(hz, mode, bandwidth);
             await audioReady.Task.WaitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException("FM-DX did not provide tuner data and MP3 audio. Try another public receiver.");
         }

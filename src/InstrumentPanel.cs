@@ -102,13 +102,15 @@ partial class ConsoleWindow {
   };
   dial.TextChanged+=(_,_)=>FitDigits();
 
+  receiverStatus.AutoEllipsis=true;receiverStatus.Font=SmallUi;receiverStatus.TextAlign=ContentAlignment.MiddleLeft;receiverStatus.BackColor=Color.Transparent;
   Install(sourceDeck,()=>{
    RowOf(sourceDeck,29,35,(receiver,0));
+   RowOf(sourceDeck,65,18,(receiverStatus,0));
    RowOf(sourceDeck,119,35,(link,130),(prior,92),(info,54));
    if(custom.Visible)RowOf(sourceDeck,85,34,(custom,0));
    else if(profile.Visible)RowOf(sourceDeck,85,34,(profile,0));
    else RowOf(sourceDeck,85,34,(bandwidth,0),(zoomOut,39),(zoomIn,39));
-  },receiver,link,prior,info,custom,profile,bandwidth,zoomOut,zoomIn);
+  },receiver,receiverStatus,link,prior,info,custom,profile,bandwidth,zoomOut,zoomIn);
   // Profile and URL use their own line; spectrum view controls stay usable in a second position.
   void RouteChanged(){
    bool variable=custom.Visible||profile.Visible;
@@ -262,7 +264,7 @@ partial class ConsoleWindow {
   bool live=radio?.IsConnected==true&&!busy;
   DrawTubeWindow(g,TubeWindow,live);
   var plaque=new Rectangle(w-Px(172),Px(18),Px(145),Px(31));
-  DrawOnAirPlaque(g,plaque);
+  DrawOnAirPlaque(g,plaque,live);
   bool compact=TubeWindow.Left>=SignalWindow.Right;
   var badge=new Rectangle(plaque.X,Px(compact?96:64),plaque.Width,Px(compact?21:27));
   Rounded(g,badge,Color.FromArgb(12,21,20),Px(9));
@@ -284,22 +286,24 @@ partial class ConsoleWindow {
   using var glow=new PathGradientBrush(path){CenterColor=Color.FromArgb(strength,color),SurroundColors=new[]{Color.FromArgb(0,color)}};
   g.FillEllipse(glow,r);
  }
- void DrawOnAirPlaque(Graphics g,Rectangle r){
+ void DrawOnAirPlaque(Graphics g,Rectangle r,bool live){
   if(r.Width<16||r.Height<10)return;
   var old=g.SmoothingMode;g.SmoothingMode=SmoothingMode.AntiAlias;
-  RectGlow(g,r,Color.FromArgb(255,74,35),5,14);
-  EllipseGlow(g,Rectangle.Inflate(r,Px(23),Px(13)),Color.FromArgb(255,97,43),205);
+  if(live){
+   RectGlow(g,r,Color.FromArgb(255,74,35),5,14);
+   EllipseGlow(g,Rectangle.Inflate(r,Px(23),Px(13)),Color.FromArgb(255,97,43),205);
+  }
   Rounded(g,Rectangle.Inflate(r,Px(3),Px(3)),Color.FromArgb(79,34,25),Px(7));
   using var outline=Round(r,Px(5));
-  using var glass=new LinearGradientBrush(r,Color.FromArgb(198,58,35),Color.FromArgb(98,18,16),LinearGradientMode.Vertical);
+  using var glass=new LinearGradientBrush(r,live?Color.FromArgb(198,58,35):Color.FromArgb(68,34,28),live?Color.FromArgb(98,18,16):Color.FromArgb(29,15,15),LinearGradientMode.Vertical);
   g.FillPath(glass,outline);
-  using var rim=new Pen(Color.FromArgb(166,255,168,110));g.DrawPath(rim,outline);
+  using var rim=new Pen(live?Color.FromArgb(166,255,168,110):Color.FromArgb(125,135,87,68));g.DrawPath(rim,outline);
   var shine=new Rectangle(r.X+Px(2),r.Y+Px(2),r.Width-Px(4),r.Height/2);
-  using(var reflect=new LinearGradientBrush(shine,Color.FromArgb(118,255,201,152),Color.FromArgb(0,255,186,125),LinearGradientMode.Vertical)){
+  using(var reflect=new LinearGradientBrush(shine,Color.FromArgb(live?118:35,255,201,152),Color.FromArgb(0,255,186,125),LinearGradientMode.Vertical)){
    using var lens=Round(shine,Px(3));g.FillPath(reflect,lens);
   }
   g.SmoothingMode=old;
-  Type(g,"O N  A I R",PlateType,r,Color.FromArgb(255,241,211),
+  Type(g,"O N  A I R",PlateType,r,live?Color.FromArgb(255,241,211):Color.FromArgb(192,142,128),
    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  }
  void DrawCalibration(Graphics g,int width){

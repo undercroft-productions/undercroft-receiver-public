@@ -4,7 +4,7 @@ interface IPreviewReceiverClient : IAsyncDisposable {
  event Action<byte[]>? Audio, Spectrum;
  event Action<double>? Level;
  event Action<string>? Disconnected, Status;
- Task ConnectAsync(string address,double hz,string mode,int bandwidth);
+ Task ConnectAsync(string address,double hz,string mode,int bandwidth,CancellationToken cancellationToken=default);
  void Tune(double hz,string mode,int bandwidth);
  void SetView(double centerHz,double spanHz);
 }

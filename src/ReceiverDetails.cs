@@ -44,13 +44,13 @@ partial class ConsoleWindow {
   canvas.Save(name,System.Drawing.Imaging.ImageFormat.Png);
  }
  void ShowReceiverInfo(){
-  var rx=CurrentReceiver();
+  var rx=connectedReceiver??CurrentReceiver();
   using var f=new Form{Text="Undercroft • receiver information",AutoScaleMode=AutoScaleMode.Dpi,ClientSize=new Size(620,285),
    MinimumSize=new Size(420,235),StartPosition=FormStartPosition.CenterParent,BackColor=Ink,ForeColor=Paper,Font=SmallUi};
   var report=new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,WordWrap=true,BorderStyle=BorderStyle.FixedSingle,
    Dock=DockStyle.Fill,BackColor=Surface,ForeColor=Paper,Font=Font,AccessibleName="Copyable full receiver details",
    Text=string.Join(Environment.NewLine,new[]{"RECEIVER",rx.Name,"",rx.Place,rx.Protocol+"  ·  "+rx.Address,
-    profile.Visible?"Active profile: "+(profile.SelectedItem?.ToString()??"Not reported"):"",radio?.IsConnected==true?"Tuned to "+Format(tuned)+" kHz "+activeMode:"Not connected"})};
+    profile.Visible?"Active profile: "+(profile.SelectedItem?.ToString()??"Not reported"):"",radio?.IsConnected==true?"Tuned to "+Format(tuned)+" kHz "+activeMode:"Not connected",receiverStateReason??""})};
   f.Padding=new Padding(13);f.Controls.Add(report);f.ShowDialog(this);
  }
 }

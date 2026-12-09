@@ -197,6 +197,7 @@ partial class ConsoleWindow {
   if(!RxKey(current).Equals(RxKey(entry),StringComparison.OrdinalIgnoreCase))previousReceiver=current;
   if(target is not null&&radio?.IsConnected==true&&RxKey(current).Equals(RxKey(entry),StringComparison.OrdinalIgnoreCase)){ApplyDial(target);return;}
   StopScan();if(radio is not null)await Disconnect();
+  if(closing||IsDisposed)return;
   selectedRoute=entry;custom.Text=entry.Address;RefreshQuickReceivers();
   if(target is null||!ApplyDial(target))NormalizeReceiverDial();
   Persist();await Toggle();

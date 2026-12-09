@@ -15,6 +15,13 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
 {
     private readonly ClientWebSocket socket = new();
     private readonly CancellationTokenSource stop = new();
+    private readonly CancellationTokenSource audioDeadline;
+    private readonly TimeSpan audioIdleLimit;
+    public OpenWebRxClient(TimeSpan? audioIdleLimit = null)
+    {
+        this.audioIdleLimit = audioIdleLimit ?? TimeSpan.FromSeconds(18);
+        audioDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+    }
     private readonly SemaphoreSlim sendLock = new(1,1);
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private OpenWebRxAdpcm audioCodec = new();
@@ -38,26 +45,27 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
     public event Action<(string Id,string Name)[]>? Profiles;
     public event Action<string,string>? Details;
 
-    public async Task ConnectAsync(string address,double hz,string modulation,int bandwidth)
+    public async Task ConnectAsync(string address,double hz,string modulation,int bandwidth,CancellationToken cancellationToken=default)
     {
         if(!double.IsFinite(hz)||hz<=0)throw new ArgumentException("Invalid frequency.");
         frequency=hz;mode=modulation;width=bandwidth;
         var uri=new Uri(address.TrimEnd('/')+"/");
         var endpoint=new UriBuilder(new Uri(uri,"ws/")){Scheme=uri.Scheme=="https"?"wss":"ws"};
         socket.Options.SetRequestHeader("Origin",uri.GetLeftPart(UriPartial.Authority));
-        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(stop.Token,cancellationToken);timeout.CancelAfter(TimeSpan.FromSeconds(20));
         await socket.ConnectAsync(endpoint.Uri,timeout.Token).ConfigureAwait(false);
-        await SendText("SERVER DE CLIENT client=UndercroftReceiver type=receiver").ConfigureAwait(false);
-        await Send(new {type="connectionproperties",@params=new {output_rate=12000,hd_output_rate=12000}}).ConfigureAwait(false);
+        await SendText("SERVER DE CLIENT client=UndercroftReceiver type=receiver",timeout.Token).ConfigureAwait(false);
+        await Send(new {type="connectionproperties",@params=new {output_rate=12000,hd_output_rate=12000}},timeout.Token).ConfigureAwait(false);
         receiving=Task.Run(Receive);
         try { await ready.Task.WaitAsync(timeout.Token).ConfigureAwait(false); }
         catch { stop.Cancel();socket.Abort();throw; }
     }
-    private Task Send(object value)=>SendText(JsonSerializer.Serialize(value));
-    private async Task SendText(string value)
+    private Task Send(object value,CancellationToken token=default)=>SendText(JsonSerializer.Serialize(value),token);
+    private async Task SendText(string value,CancellationToken token=default)
     {
-        await sendLock.WaitAsync(stop.Token).ConfigureAwait(false);
-        try { await socket.SendAsync(Encoding.UTF8.GetBytes(value),WebSocketMessageType.Text,true,stop.Token).ConfigureAwait(false); }
+        if(!token.CanBeCanceled)token=audioDeadline.Token;
+        await sendLock.WaitAsync(token).ConfigureAwait(false);
+        try { await socket.SendAsync(Encoding.UTF8.GetBytes(value),WebSocketMessageType.Text,true,token).ConfigureAwait(false); }
         finally {sendLock.Release();}
     }
     private async Task Receive()
@@ -65,18 +73,19 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
         try {
             var buffer=new byte[65536];
             while(!stop.IsCancellationRequested){
+                audioDeadline.Token.ThrowIfCancellationRequested();
                 using var message=new MemoryStream();WebSocketReceiveResult part;
-                do {part=await socket.ReceiveAsync(buffer,stop.Token).ConfigureAwait(false);if(part.MessageType==WebSocketMessageType.Close)throw new IOException("Receiver closed the connection.");message.Write(buffer,0,part.Count);if(message.Length>4_194_304)throw new IOException("Receiver packet too large.");}while(!part.EndOfMessage);
+                do {part=await socket.ReceiveAsync(buffer,audioDeadline.Token).ConfigureAwait(false);if(part.MessageType==WebSocketMessageType.Close)throw new IOException("Receiver closed the connection.");message.Write(buffer,0,part.Count);if(message.Length>4_194_304)throw new IOException("Receiver packet too large.");}while(!part.EndOfMessage);
                 var data=message.ToArray();
                 if(part.MessageType==WebSocketMessageType.Text)await Text(Encoding.UTF8.GetString(data)).ConfigureAwait(false);else Binary(data);
             }
-        }catch(Exception ex){if(!stop.IsCancellationRequested){ready.TrySetException(ex);stop.Cancel();socket.Abort();Status?.Invoke("Connection lost: "+ex.Message);}}
+        }catch(Exception ex){if(!stop.IsCancellationRequested){ready.TrySetException(ex);stop.Cancel();socket.Abort();Status?.Invoke("Connection lost: "+(ex is OperationCanceledException?"OpenWebRX audio stalled. Try reconnecting or choosing another profile.":ex.Message));}}
     }
     private async Task Text(string text)
     {
         if(text.StartsWith("CLIENT DE SERVER",StringComparison.Ordinal))return;
         using var doc=JsonDocument.Parse(text);var root=doc.RootElement;
-        if(!root.TryGetProperty("type",out var type)||!root.TryGetProperty("value",out var value))return;
+        if(root.ValueKind!=JsonValueKind.Object||!root.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String||!root.TryGetProperty("value",out var value))return;
         switch(type.GetString()){
         case "config":
             if(value.TryGetProperty("sdr_id",out var sid))sdrId=sid.ToString();
@@ -102,8 +111,18 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
                 Level?.Invoke(10*Math.Log10(power));
             break;
         case "profiles":
-            Profiles?.Invoke(value.EnumerateArray().Select(v=>(v.GetProperty("id").GetString()!,v.GetProperty("name").GetString()!)).ToArray());break;
+            if(value.ValueKind==JsonValueKind.Array && Profiles is { } showProfiles){
+                var valid = new List<(string Id,string Name)>();
+                foreach(var row in value.EnumerateArray()){
+                    if(row.ValueKind!=JsonValueKind.Object||!row.TryGetProperty("id",out var id)||id.ValueKind!=JsonValueKind.String||
+                       !row.TryGetProperty("name",out var name)||name.ValueKind!=JsonValueKind.String)continue;
+                    if(id.GetString() is {Length:>0} key && name.GetString() is {Length:>0} label)valid.Add((key,label));
+                }
+                showProfiles(valid.ToArray());
+            }
+            break;
         case "receiver_details":
+            if(value.ValueKind!=JsonValueKind.Object)break;
             string Get(string n)=>value.TryGetProperty(n,out var v)?v.ToString():"Not reported";
             Details?.Invoke(Get("receiver_name"),"Location: "+Get("receiver_location")+Environment.NewLine+"Antenna: "+Get("receiver_antenna"));break;
         case "sdr_error":case "demodulator_error":case "backoff":throw new IOException(value.ToString());
@@ -115,7 +134,7 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
         if(data[0]==2){
             var pcm=audioCompression=="adpcm"?audioCodec.DecodeAudio(data.AsSpan(1)):data[1..];
             if(pcm.Length%2!=0)throw new IOException("Invalid PCM packet.");
-            if(pcm.Length>0){Audio?.Invoke(pcm);audioReceived=true;}
+            if(pcm.Length>0){audioDeadline.CancelAfter(audioIdleLimit);Audio?.Invoke(pcm);audioReceived=true;}
         }else if(data[0]==1){
             var levels=DecodeSpectrum(data.AsSpan(1),fftCompression);
             double c,r,vc,vs;lock(state){c=center;r=rate;vc=viewCenter;vs=viewSpan;}
@@ -144,8 +163,8 @@ internal sealed class OpenWebRxClient : IAsyncDisposable
     private async void Command(Func<Task> command){try{await command().ConfigureAwait(false);}catch(Exception ex){if(!stop.IsCancellationRequested)Status?.Invoke("OpenWebRX: "+ex.Message);}}
     public void Tune(double? hz=null,string? modulation=null,int? bandwidth=null){lock(state){if(hz.HasValue){if(rate>0&&Math.Abs(hz.Value-center)>rate/2){Status?.Invoke("Frequency outside the active profile. Select an OpenWebRX profile from Receiver.");Configuration?.Invoke(center,rate,frequency);return;}frequency=hz.Value;}if(modulation is not null)mode=modulation;if(bandwidth.HasValue)width=bandwidth.Value;}if(started)Command(SendTuning);}
     public void SetView(double c,double span){lock(state){viewCenter=c;viewSpan=span;}}
-    public void SelectProfile(string id)=>Command(async()=>{started=false;await Send(new {type="selectprofile",@params=new {profile=id}}).ConfigureAwait(false);});
-    public async ValueTask DisposeAsync(){stop.Cancel();socket.Abort();if(receiving is not null)await receiving.ConfigureAwait(false);socket.Dispose();sendLock.Dispose();stop.Dispose();}
+    public void SelectProfile(string id)=>Command(async()=>{started=false;if(ready.Task.IsCompletedSuccessfully)audioDeadline.CancelAfter(audioIdleLimit);await Send(new {type="selectprofile",@params=new {profile=id}}).ConfigureAwait(false);});
+    public async ValueTask DisposeAsync(){stop.Cancel();socket.Abort();if(receiving is not null)await receiving.ConfigureAwait(false);socket.Dispose();sendLock.Dispose();audioDeadline.Dispose();stop.Dispose();}
 }
 
 internal sealed class OpenWebRxAdpcm

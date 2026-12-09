@@ -86,17 +86,19 @@ sealed class RadioSession : IAsyncDisposable {
    audio=new WaveOutEvent();audio.Init(buffer);
   }
  }
- public async Task ConnectAsync(string address,double hz,string mode,int width){
-  if(kiwi is not null){await kiwi.ConnectAsync(address,hz,mode,width);return;}
+ public async Task ConnectAsync(string address,double hz,string mode,int width,CancellationToken cancellationToken=default){
+  cancellationToken.ThrowIfCancellationRequested();
+  if(kiwi is not null){await kiwi.ConnectAsync(address,hz,mode,width,cancellationToken);return;}
   wantedFrequency=hz;wantedMode=mode;wantedBandwidth=width;
   if(preview is not null){
-   await preview.ConnectAsync(address,hz,mode,width);
+   await preview.ConnectAsync(address,hz,mode,width,cancellationToken);
+   cancellationToken.ThrowIfCancellationRequested();
    audioFormat=new WaveFormat(preview.AudioSampleRate,16,1);
    InitAudio();return;
   }
   InitAudio();
-  try{await web!.ConnectAsync(address,hz,mode.ToLowerInvariant(),width);}
-  catch(OperationCanceledException){throw new TimeoutException("OpenWebRX did not provide both audio and waterfall. Try another receiver or profile.");}
+  try{await web!.ConnectAsync(address,hz,mode.ToLowerInvariant(),width,cancellationToken);}
+  catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested){throw new TimeoutException("OpenWebRX did not provide both audio and waterfall. Try another receiver or profile.");}
  }
  public void SetFrequency(double hz){if(kiwi is not null)kiwi.SetFrequency(hz);else if(preview is not null){wantedFrequency=hz;RetunePreview();}else web!.Tune(hz:hz);}
  public void SetMode(string v){if(kiwi is not null)kiwi.SetMode(v);else if(preview is not null){wantedMode=v;RetunePreview();}else web!.Tune(modulation:v.ToLowerInvariant());}

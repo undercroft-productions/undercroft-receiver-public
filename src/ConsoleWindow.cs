@@ -15,7 +15,7 @@ internal static class Program {
    ApplicationConfiguration.Initialize();
    using var window=new ConsoleWindow();
    using var timer=new System.Windows.Forms.Timer { Interval=750 };
-   if(check){timer.Tick+=async(_,_)=>{timer.Stop();window.VerifyLayout();await window.VerifyReceiverSwitch();await window.VerifyOnAirClick();await window.VerifyListeningSetups();window.VerifyImageDesk();window.VerifyDeskSettings();window.Close();};window.Shown+=(_,_)=>timer.Start();}
+   if(check){timer.Tick+=async(_,_)=>{timer.Stop();window.VerifyLayout();await window.VerifyReceiverSwitch();await window.VerifyOnAirClick();await window.VerifyCloseTransitions();await window.VerifyListeningSetups();window.VerifyImageDesk();window.VerifyDeskSettings();window.Close();};window.Shown+=(_,_)=>timer.Start();}
    Application.Run(window);return 0;
   }catch(Exception ex){
    if(check){Console.Error.WriteLine(ex);if(Environment.GetEnvironmentVariable("UNDERCROFT_SMOKE_LOG") is {Length:>0} file)File.WriteAllText(file,ex.ToString());}
@@ -40,24 +40,27 @@ sealed partial class ConsoleWindow : Form {
  readonly ComboBox receiver=new PanelCombo(), mode=new PanelCombo(), favorites=new PanelCombo();
  readonly Button link=ButtonFor("Start receiver"), rec=ButtonFor("● Record WAV"), save=ButtonFor("+ Favorite"), remove=ButtonFor("Remove");
  readonly TrackBar volume=new(){Minimum=0,Maximum=100,Value=40,TickStyle=TickStyle.None,Width=100,Height=40};
- readonly Label status=new(), clock=new(), spanLabel=new();
+ readonly Label status=new(), clock=new(), spanLabel=new(), receiverStatus=new();
  readonly Spectrum spectrum=new();
  readonly System.Windows.Forms.Timer tick=new(){Interval=500};
  readonly List<Preset> presets;
  RadioSession? radio;
  Task? connectionAction;
+ CancellationTokenSource? startCancellation;
  string? capture;
  bool busy, disconnecting, closing, allowClose, ready;
  double tuned;
  int zoom=9, lastVolume=42;
  string activeMode="AM";
  string? fault;
+ ReceiverEntry? connectedReceiver;
+ string? receiverStateReason;
 
  public ConsoleWindow(){
   var p=Read();
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
-  Text="Undercroft Receiver 1.3"; BackColor=Ink; ForeColor=Paper;
+  Text=$"Undercroft Receiver {typeof(ConsoleWindow).Assembly.GetName().Version?.ToString(2) ?? "1.4"}"; BackColor=Ink; ForeColor=Paper;
   Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
   StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   var go=ButtonFor("Tune");
@@ -73,6 +76,7 @@ sealed partial class ConsoleWindow : Form {
    var before=CurrentReceiver();var choice=receiver.SelectedItem as ReceiverEntry;
    if(choice is not null&&!RxKey(before).Equals(RxKey(choice),StringComparison.OrdinalIgnoreCase))previousReceiver=before;
    selectedRoute=choice;
+   fault=null;receiverStateReason=null;
    if(choice is not null)custom.Text=choice.Address;
    NormalizeReceiverDial();Recenter();
    PaintState(choice is null?"Enter a receiver URL.":"Selected "+choice.Name);
@@ -231,16 +235,33 @@ sealed partial class ConsoleWindow : Form {
  void Post(Action action){if(IsDisposed||!IsHandleCreated)return;try{BeginInvoke(action);}catch(InvalidOperationException){}}
  void PaintState(string message){
   status.Text=message;status.ForeColor=fault is null?Dim:Red;UpdateBadge();
-  link.Text=busy?(disconnecting?"Stopping…":"Starting…"):radio is null?(Protocol=="WebSDR"?"Open browser":"Start receiver"):"Stop receiver";
+  bool cancelling=startCancellation?.IsCancellationRequested==true;
+  link.Text=busy?(disconnecting?"Stopping…":cancelling?"Cancelling…":"Cancel start"):radio is null?(Protocol=="WebSDR"?"Open browser":"Start receiver"):"Stop receiver";
   link.AccessibleName=link.Text;
-  details.SetToolTip(link,busy?(disconnecting?"Closing the receiver connection.":"Opening the receiver."):radio is null?(Protocol=="WebSDR"?"Open this WebSDR in your browser.":"Start listening to the selected receiver (Ctrl+Enter)."):
+  details.SetToolTip(link,busy?(disconnecting?"Closing the receiver connection.":"Cancel this connection attempt (Ctrl+Enter)."):radio is null?(Protocol=="WebSDR"?"Open this WebSDR in your browser.":"Start listening to the selected receiver (Ctrl+Enter)."):
    "Stop listening and disconnect from this receiver (Ctrl+Enter).");
-  link.Enabled=!busy&&!closing;receiver.Enabled=radio is null&&!busy;custom.Enabled=receiver.Enabled;
+  link.Enabled=!closing&&(!busy||!disconnecting&&!cancelling&&startCancellation is not null);receiver.Enabled=radio is null&&!busy;custom.Enabled=receiver.Enabled;
   custom.Visible=receiver.Enabled&&selectedRoute is null;
   rec.Enabled=!busy&&radio?.IsConnected==true;dial.Enabled=!busy;tuningWheel.Enabled=!busy&&capture is null;
+  UpdateReceiverStrip();
   rec.Text=capture is null?"● Record WAV":"■ Stop & save";rec.ForeColor=capture is null?Paper:Red;
   favorites.Enabled=profile.Enabled=!busy&&capture is null;
   mode.Enabled=bandwidth.Enabled=!busy&&capture is null&&Protocol!="FM-DX";
+ }
+ void UpdateReceiverStrip(){
+  string? address=null;
+  var rx=connectedReceiver;
+  if(rx is not null&&ReceiverCapabilities.TryAddress(rx.Protocol,rx.Address,out var route))address=route.Authority;
+  string identity=rx is null?"":(busy?"Target: ":"Active: ")+ShortReceiverName(rx)
+   +(address is not null&&!rx.Name.Equals(address,StringComparison.OrdinalIgnoreCase)?" · "+address:"");
+  var issue=receiverStateReason;
+  string brief=issue?.Contains("full",StringComparison.OrdinalIgnoreCase)==true||issue?.Contains("busy",StringComparison.OrdinalIgnoreCase)==true
+   ?"Receiver full or busy · try another":issue?.Contains("audio stalled",StringComparison.OrdinalIgnoreCase)==true
+   ?"Audio stalled · try reconnecting":issue??"";
+  receiverStatus.Text=brief.Length>0?brief:identity;
+  receiverStatus.ForeColor=issue is not null?Red:Dim;
+  receiverStatus.AccessibleName=string.Join(". ",new[]{identity,issue}.Where(x=>!string.IsNullOrWhiteSpace(x)));
+  details.SetToolTip(receiverStatus,receiverStatus.AccessibleName);
  }
  string ReceiverRangeHelp(){
   var (min,max)=ReceiverCapabilities.Range(Protocol);
@@ -253,14 +274,21 @@ sealed partial class ConsoleWindow : Form {
   dial.Text=Format(tuned);
  }
  async Task Toggle(){
-  if(busy||closing)return;
+  if(closing)return;
+  if(busy){
+   if(!disconnecting&&startCancellation is {IsCancellationRequested:false} attempt){attempt.Cancel();PaintState("Cancelling the connection…");}
+   return;
+  }
   if(radio is not null){await Disconnect();return;}
   var host=Address;
   if(!ReceiverCapabilities.TryAddress(Protocol,host,out var uri)){
-   status.Text=Protocol=="SDRconnect"?"Enter a WebSocket address such as ws://127.0.0.1:5454.":"Enter the receiver’s HTTP or HTTPS address.";custom.Focus();return;
+   receiverStateReason=fault=Protocol=="SDRconnect"?"Enter a WebSocket address such as ws://127.0.0.1:5454.":"Enter the receiver’s HTTP or HTTPS address.";PaintState(fault);custom.Focus();return;
   }
   NormalizeReceiverDial();
-  fault=null;busy=true;var client=new RadioSession(Protocol,playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
+  fault=receiverStateReason=null;
+  using var cancellation=new CancellationTokenSource();
+  startCancellation=cancellation;busy=true;connectedReceiver=CurrentReceiver();
+  var client=new RadioSession(Protocol,playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
   PaintState("Connecting to "+uri.Authority+"…");
   var activity=new AudioActivity();
   spectrum.SetAudioActivity(activity);
@@ -283,33 +311,51 @@ sealed partial class ConsoleWindow : Form {
    profile.Visible=profile.Items.Count>0;profileBusy=false;
   });
   client.Configuration+=(center,width,frequency)=>Post(()=>{
-   if(radio!=client||width<=0)return;
+   if(radio!=client||closing||cancellation.IsCancellationRequested||width<=0)return;
    tuned=frequency/1000;dial.Text=Format(tuned);Recenter();Persist();
   });
   bool previewHasSpectrum=false;
   client.WaterfallLine+=(_,line)=>Post(()=>{if(radio==client){previewHasSpectrum=true;if(spectrum.AudioOnly){spectrum.AudioOnly=false;PaintState("Spectrum restored · "+StationText);}spectrum.Push(line);ObserveOnAirWaterfall(client,line);}});
   client.WaterfallUnavailable+=(_,message)=>Post(()=>{if(radio==client){spectrum.Clear();spectrum.AudioOnly=true;spectrum.Invalidate();PaintState(message);}});
-  client.ConnectionProgress+=(_,progress)=>Post(()=>{if(busy&&radio==client)status.Text=progress.Stage;});
-  client.Error+=(_,error)=>Post(()=>{if(radio!=client)return;fault=error;ObserveOnAirFault(client,error);PaintState(error);});
-  client.StatusChanged+=(_,state)=>Post(()=>{
-   if(radio!=client)return;
-   if(state=="Disconnected"){imageDecoder?.SourceChanged("Receiver disconnected");var tape=capture;radio=null;capture=null;_ = Task.Run(async()=>{try{await client.DisposeAsync();}catch{}});StopScan();profile.Visible=false;meter.Text="RX  — dBm";spectrum.AudioOnly=false;spectrum.Clear();PaintState(tape is null?fault??"Disconnected.":(fault??"Connection ended.")+" Partial WAV saved in Airchecks.");}
-  });
+  client.ConnectionProgress+=(_,progress)=>Post(()=>{if(busy&&radio==client&&!cancellation.IsCancellationRequested)status.Text=progress.Stage;});
+  client.Error+=(_,error)=>Post(()=>{if(radio!=client||cancellation.IsCancellationRequested)return;fault=receiverStateReason=error;ObserveOnAirFault(client,error);PaintState(error);});
+  client.StatusChanged+=(_,state)=>{
+   if(state=="Disconnected")Post(()=>{if(radio==client&&!busy)_=FinishRemoteDisconnect(client);});
+  };
   try {
-   await client.ConnectAsync(uri.ToString(),tuned*1000,activeMode,Bandwidth);
+   await client.ConnectAsync(uri.ToString(),tuned*1000,activeMode,Bandwidth,cancellation.Token);
+   cancellation.Token.ThrowIfCancellationRequested();
    if(!ReferenceEquals(radio,client)||!client.IsConnected)throw new IOException(fault??"Receiver disconnected before audio could start.");
    spectrum.AudioOnly=client.IsPreview&&!previewHasSpectrum;Recenter();client.SetVolume(volume.Value/100f);client.PlayAudio();
    TrackReceiver(CurrentReceiver());PaintState("Listening to "+uri.Authority);
   }catch(Exception ex){
-   fault=ex.Message;if(ReferenceEquals(radio,client))radio=null;spectrum.AudioOnly=false;spectrum.Clear();try{await client.DisposeAsync();}catch{}
-  }finally{busy=false;PaintState(fault??receiverInfo??"Listening to "+uri.Authority);if(closing){await Disconnect();allowClose=true;Close();}}
+   fault=receiverStateReason=cancellation.IsCancellationRequested?null:ex.Message;
+   if(ReferenceEquals(radio,client))radio=null;
+   if(radio is null)connectedReceiver=null;
+   spectrum.AudioOnly=false;spectrum.Clear();
+   try{await client.DisposeAsync();}catch{}
+  }finally{
+   startCancellation=null;busy=false;
+   PaintState(cancellation.IsCancellationRequested?"Connection cancelled.":fault??receiverInfo??"Listening to "+uri.Authority);
+   CompleteClose();
+  }
+ }
+ async Task FinishRemoteDisconnect(RadioSession client){
+  imageDecoder?.SourceChanged("Receiver disconnected");
+  var tape=capture;
+  string message=tape is null?fault??"Disconnected.":(fault??"Connection ended.")+" Partial WAV saved in Airchecks.";
+  radio=null;connectedReceiver=null;capture=null;busy=disconnecting=true;
+  StopScan();profile.Visible=false;meter.Text="RX  — dBm";spectrum.AudioOnly=false;spectrum.Clear();
+  PaintState(message);
+  try{await client.DisposeAsync();}catch{}
+  finally{busy=disconnecting=false;PaintState(message);CompleteClose();}
  }
  async Task Disconnect(){
   StopScan();profile.Visible=false;meter.Text="RX  — dBm";var client=radio;if(client is null)return;
   if(capture is not null) FinishRecording();
-  imageDecoder?.SourceChanged("Receiver disconnected");radio=null;fault=null;busy=disconnecting=true;PaintState("Disconnecting…");
+  imageDecoder?.SourceChanged("Receiver disconnected");radio=null;connectedReceiver=null;fault=receiverStateReason=null;busy=disconnecting=true;PaintState("Disconnecting…");
   try{await client.DisposeAsync();}catch{}
-  finally{busy=disconnecting=false;spectrum.AudioOnly=false;spectrum.Clear();PaintState("Disconnected. Your frequency is saved.");}
+  finally{busy=disconnecting=false;spectrum.AudioOnly=false;spectrum.Clear();PaintState("Disconnected. Your frequency is saved.");CompleteClose();}
  }
  void Record(){
   if(radio?.IsConnected!=true)return;
@@ -329,10 +375,15 @@ sealed partial class ConsoleWindow : Form {
  void OpenTapes(){try{Directory.CreateDirectory(Tapes);Process.Start(new ProcessStartInfo(Tapes){UseShellExecute=true});}catch(Exception ex){PaintState("Could not open Airchecks: "+ex.Message);}}
  async void CloseGracefully(object? sender,FormClosingEventArgs e){
   if(allowClose)return;
-  if(UiSmoke)return;
   if(radio is null&&!busy){Persist();return;}
   e.Cancel=true;if(closing)return;closing=true;Persist();
-  if(!busy){await Disconnect();allowClose=true;Close();}
+  if(startCancellation is {IsCancellationRequested:false} attempt)attempt.Cancel();
+  if(!busy){await Disconnect();CompleteClose();}
+ }
+ void CompleteClose(){
+  if(!closing||busy||radio is not null||allowClose)return;
+  allowClose=true;
+  Post(Close);
  }
 }
 

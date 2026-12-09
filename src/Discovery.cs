@@ -74,7 +74,7 @@ static class Discovery {
   var rows=new List<Broadcast>();
   foreach(var line in data.Split('\n')){
    var p=line.TrimEnd('\r').Split(';');
-   if(p.Length<7||!double.TryParse(p[0],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var freq)||freq<2300||freq>30000||!Times(p[1],out _,out _))continue;
+   if(p.Length<7||!double.TryParse(p[0],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var freq)||!double.IsFinite(freq)||freq<2300||freq>30000||!Times(p[1],out _,out _))continue;
    rows.Add(new(freq,p[1],p[2],p[3],p[4],p[5],p[6],p.Length>9?p[9]:"",p.Length>10?p[10]:"",p.Length>7?p[7].Trim():""));
   }
   return rows;

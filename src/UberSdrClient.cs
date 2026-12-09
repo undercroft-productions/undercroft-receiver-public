@@ -69,8 +69,7 @@ sealed class UberSdrClient : IPreviewReceiverClient {
   if(!response.IsSuccessStatusCode||!r.TryGetProperty("allowed",out var permit)||permit.ValueKind!=JsonValueKind.True)
    throw new IOException(SafeText(StringProperty(r,"reason"),"UberSDR did not admit the session (it may be full or private)."));
  }
- public Task ConnectAsync(string address,double hz,string mode,int bandwidth)=>ConnectAsync(address,hz,mode,bandwidth,CancellationToken.None);
- internal async Task ConnectAsync(string address,double hz,string mode,int bandwidth,CancellationToken ct){
+ public async Task ConnectAsync(string address,double hz,string mode,int bandwidth,CancellationToken ct=default){
   if(!Discovery.Validate(address,out var root))throw new ArgumentException("Enter an HTTP or HTTPS UberSDR address.",nameof(address));
   if(root.Query.Length>0||root.Fragment.Length>0)throw new ArgumentException("Use the receiver base address without query parameters.",nameof(address));
   var tuning=GetTuning(hz,mode,bandwidth);

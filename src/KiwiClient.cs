@@ -67,7 +67,7 @@ public sealed class KiwiClient : IAsyncDisposable
     private long waterfallBytes;
     private static TaskCompletionSource<bool> NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public async Task ConnectAsync(string input, double frequency, string mode, int bandwidth)
+    public async Task ConnectAsync(string input, double frequency, string mode, int bandwidth,CancellationToken cancellationToken=default)
     {
         receiverChannel = -1;
         ReceiverTimeChanged?.Invoke(this, null);
@@ -78,7 +78,7 @@ public sealed class KiwiClient : IAsyncDisposable
         var timestamp = unchecked((uint)Interlocked.Increment(ref connectionId)).ToString(CultureInfo.InvariantCulture);
         var audioEndpoint = new UriBuilder(scheme, baseUri.Host, port, $"/ws/kiwi/{timestamp}/SND").Uri;
         var waterfallEndpoint = new UriBuilder(scheme, baseUri.Host, port, $"/ws/kiwi/{timestamp}/W/F").Uri;
-        cancellation = new CancellationTokenSource();
+        cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         audioReady = NewSignal();
         waterfallReady = NewSignal();
         connectionRejected = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -139,6 +139,7 @@ public sealed class KiwiClient : IAsyncDisposable
         var timeout = Task.Delay(TimeSpan.FromSeconds(12), cancellation.Token);
         var completed = await Task.WhenAny(ready, connectionRejected.Task, timeout);
         if (completed == connectionRejected.Task) throw new InvalidOperationException(await connectionRejected.Task);
+        cancellationToken.ThrowIfCancellationRequested();
         if (completed == timeout) throw new TimeoutException("Receiver temporarily unavailable: it did not confirm the audio and waterfall channels.");
         await ready;
         ConnectionProgress?.Invoke(this, (80, "Preparing audio buffer..."));
@@ -396,7 +397,7 @@ public sealed class KiwiClient : IAsyncDisposable
                 using var json = JsonDocument.ParseValue(ref reader);
                 var root = json.RootElement;
                 TimeSpan? time = null;
-                if (root.TryGetProperty("tl", out var local) && local.ValueKind == JsonValueKind.String &&
+                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("tl", out var local) && local.ValueKind == JsonValueKind.String &&
                     TimeSpan.TryParse(local.GetString(), CultureInfo.InvariantCulture, out var parsed) &&
                     parsed >= TimeSpan.Zero && parsed < TimeSpan.FromDays(1) &&
                     (!root.TryGetProperty("tn", out var name) || (name.ValueKind == JsonValueKind.String && name.GetString() != "null")))
@@ -456,10 +457,12 @@ public sealed class KiwiClient : IAsyncDisposable
     private static int Find(byte[] data, byte[] marker) { for (var i = 0; i <= data.Length - marker.Length; i++) if (data.AsSpan(i, marker.Length).SequenceEqual(marker)) return i; return -1; }
     private async Task SendAsync(ClientWebSocket socket, SemaphoreSlim sendLock, string text)
     {
-        await sendLock.WaitAsync();
+        var token = cancellation?.Token ?? CancellationToken.None;
+        await sendLock.WaitAsync(token);
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
             await socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, timeout.Token);
             Log?.Invoke(this, $"TX {(ReferenceEquals(socket, waterfallSocket) ? "WF" : "AUD")}: {text}");
         }
@@ -503,7 +506,7 @@ public sealed class KiwiClient : IAsyncDisposable
 
     private static byte[] ToLittleEndianPcm(byte[] source, int offset, int length, bool littleEndian)
     {
-        var pcm = source[offset..(offset + length)].ToArray();
+        var pcm = source.AsSpan(offset, length & ~1).ToArray();
         if (!littleEndian) for (var i = 0; i + 1 < pcm.Length; i += 2) (pcm[i], pcm[i + 1]) = (pcm[i + 1], pcm[i]);
         return pcm;
     }
