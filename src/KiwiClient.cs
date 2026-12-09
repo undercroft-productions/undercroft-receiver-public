@@ -171,9 +171,13 @@ public sealed class KiwiClient : IAsyncDisposable
     public void PlayAudio()
     {
         if (audioOutput is null) return;
+        audioOutput.Play();
+        RequestAudio();
+    }
+    public void RequestAudio()
+    {
         Interlocked.Exchange(ref lastAudioDataTicks, DateTime.UtcNow.Ticks);
         Interlocked.Exchange(ref audioPlaybackRequested, 1);
-        audioOutput.Play();
         SendText(audioSocket, audioSendLock, "SET reinit");
         SendText(audioSocket, audioSendLock, "SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50");
         SendText(audioSocket, audioSendLock, "SET squelch=0 max=0");
@@ -214,12 +218,15 @@ public sealed class KiwiClient : IAsyncDisposable
         }
     }
 
+    #if !UNDERCROFT_MAC
     public static Task EncodeRecordingToMp3Async(string wavePath, string mp3Path) => Task.Run(() =>
     {
         using var reader = new WaveFileReader(wavePath);
         using var resampler = new MediaFoundationResampler(reader, new WaveFormat(44100, 16, 1)) { ResamplerQuality = 60 };
         MediaFoundationEncoder.EncodeToMp3(resampler, mp3Path, 128_000);
     });
+
+    #endif
 
     private void CaptureRecordingAudio(byte[] pcm)
     {

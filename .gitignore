@@ -1,6 +1,7 @@
 bin/
 obj/
 out/
+.nuget/
 *.user
 *.zip
 *.wav

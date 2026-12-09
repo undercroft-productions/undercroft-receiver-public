@@ -1,0 +1,26 @@
+UNDERCROFT RECEIVER — MAC BETA 1
+Apple Silicon only • macOS Golden Gate 27
+
+1. Extract the entire ZIP with Archive Utility, then move Undercroft Receiver.app
+   to Applications (or run it from the extracted folder). No .NET install.
+2. Start Westminster Sky Loop, or try another listed KiwiSDR if it's busy.
+   Start at 9395 AM, especially in the eastern U.S. evening. For a known reference,
+   try WWV at 10000 AM; use 5000 at night if needed.
+3. Leave it connected for 60 seconds. Check speaker sound, live blue waterfall
+   and meter, then try retuning and Stop receiver. Start again once to verify
+   that audio reconnects. For UberSDR, enter the server base URL and choose
+   UberSDR. A pulsing antenna replaces the waterfall for audio-only servers.
+4. Please report the chip, macOS version, receiver, frequency/mode, and what
+   happened. If it didn't launch, quote or screenshot the exact alert.
+
+BETA TEST BUILD
+The package was cross-built, so the first real Mac launch and Core Audio test
+are still outstanding. It is not Developer ID signed or notarized; macOS may
+block the first launch. If the system offers a per-app “Open Anyway” option,
+only use it for this expected build after verifying its SHA-256. Never disable
+Gatekeeper. If it won't offer a per-app exception, report the exact message.
+
+This beta includes listening, presets and a live KiwiSDR spectrum/waterfall.
+It does not yet have the full Windows feature set (On Air, Image Desk,
+recording, logbook, or direct USB control). Directory refresh contacts
+Receiverbook only when clicked. Connecting contacts the receiver you choose.
