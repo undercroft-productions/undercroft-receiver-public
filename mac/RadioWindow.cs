@@ -18,14 +18,32 @@ sealed class RadioWindow : Window
     readonly ComboBox protocol = new() { ItemsSource = new[] { "KiwiSDR", "UberSDR" }, SelectedIndex = 0 };
     readonly ComboBox modes = new() { ItemsSource = new[] { "AM", "USB", "LSB", "CW", "NFM" }, SelectedIndex = 0 };
     readonly TextBox address = new() { Watermark = "Receiver URL or host:port" };
-    readonly TextBox frequency = new() { Text = "9395", FontSize = 29, FontFamily = new FontFamily("Menlo"), Foreground = Green };
+#if UNDERCROFT_LINUX
+    const string PlatformTitle = "Linux Beta 1", DialFont = "monospace";
+    const KeyModifiers QuickTuneModifier = KeyModifiers.Control;
+    static string ConfigurationPath()
+    {
+        var config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (!Path.IsPathFullyQualified(config ?? ""))
+            config = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+        return Path.Combine(config!, "undercroft-receiver", "settings.json");
+    }
+    static IAudioPlayer DefaultAudio(double value) => new OpenAlPlayer(value);
+#else
+    const string PlatformTitle = "Mac Beta 2", DialFont = "Menlo";
+    const KeyModifiers QuickTuneModifier = KeyModifiers.Meta;
+    static string ConfigurationPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "Library", "Application Support", "Undercroft Receiver", "mac-pilot.json");
+    static IAudioPlayer DefaultAudio(double value) => new AudioQueuePlayer(value);
+#endif
+    readonly TextBox frequency = new() { Text = "9395", FontSize = 29, FontFamily = new FontFamily(DialFont), Foreground = Green };
     readonly TextBlock status = new() { Text = "Choose a receiver and start listening.", Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly TextBlock sessionNotice = new() { Text="Not connected.", Foreground=Dim, TextWrapping=TextWrapping.Wrap, MaxLines=2, TextTrimming=TextTrimming.CharacterEllipsis, Focusable=true };
     readonly TextBlock utc = new() { Foreground = Dim };
     readonly Slider volume = new() { Minimum = 0, Maximum = 100, Value = 65, Width = 145 };
     readonly Button connect = ButtonFor("Start receiver", true);
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(60) };
-    readonly string configPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Undercroft Receiver", "mac-pilot.json");
+    readonly string configPath = ConfigurationPath();
     readonly List<ReceiverEntry> entries = Catalog.Featured.Where(x=>x.Protocol=="KiwiSDR").ToList();
     KiwiClient? kiwi;
     UberSdrClient? uber;
@@ -38,11 +56,11 @@ sealed class RadioWindow : Window
     bool closingRequested;
     int session, zoom = 10;
     double hz = 9_395_000;
-    public RadioWindow() : this(volume => new AudioQueuePlayer(volume)) { }
+    public RadioWindow() : this(DefaultAudio) { }
     internal RadioWindow(Func<double,IAudioPlayer> createAudio)
     {
         this.createAudio=createAudio;
-        Title = "Undercroft Receiver · Mac Beta 2";
+        Title = "Undercroft Receiver · " + PlatformTitle;
         Width = 1190; Height = 765; MinWidth = 810; MinHeight = 560;
         Background = Ink("#080D11"); Foreground = Ink("#E5EAEE");
         address.Text = entries[0].Address;
@@ -58,7 +76,7 @@ sealed class RadioWindow : Window
         modes.SelectionChanged += (_, _) => { if (active) Tune(); };
         KeyDown += (_, e) =>
         {
-            if ((e.KeyModifiers & KeyModifiers.Meta) != 0 && e.Key == Key.L) { frequency.Focus(); frequency.SelectAll(); e.Handled = true; }
+            if ((e.KeyModifiers & QuickTuneModifier) != 0 && e.Key == Key.L) { frequency.Focus(); frequency.SelectAll(); e.Handled = true; }
         };
         Content = BuildLayout();
         LoadPreferences();
@@ -296,7 +314,19 @@ sealed class RadioWindow : Window
             attempt.Token.ThrowIfCancellationRequested();
             if(error is not null) throw new IOException(error);
             if (!(kiwi?.IsConnected ?? uber?.IsConnected ?? false)) throw new IOException("Receiver disconnected during startup.");
+#if UNDERCROFT_LINUX
+            var startingVolume = volume.Value / 100;
+            var player = await Task.Run(() => createAudio(startingVolume), attempt.Token);
+            if (attempt.IsCancellationRequested || error is not null || !(kiwi?.IsConnected ?? uber?.IsConnected ?? false))
+            {
+                player.Dispose();
+                attempt.Token.ThrowIfCancellationRequested();
+                throw new IOException(error ?? "Receiver disconnected during audio startup.");
+            }
+            player.SetVolume(volume.Value / 100);
+#else
             var player = createAudio(volume.Value/100);
+#endif
             if(uber is not null) display.LoseSpectrum("This receiver does not supply a waterfall.");
             lock (sessionGate) { audio=player; active=true; }
             kiwi?.SetWaterfallView(zoom,hz);

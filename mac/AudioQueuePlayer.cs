@@ -1,12 +1,5 @@
 using System.Runtime.InteropServices;
 
-interface IAudioPlayer : IDisposable
-{
-    int FailureCode { get; }
-    void Add(byte[] data);
-    void Clear();
-    void SetVolume(double value);
-}
 sealed class AudioQueuePlayer : IAudioPlayer
 {
     const string AudioToolbox = "/System/Library/Frameworks/AudioToolbox.framework/AudioToolbox";

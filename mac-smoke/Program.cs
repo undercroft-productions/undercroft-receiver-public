@@ -8,7 +8,7 @@ static class MacUiSmoke
 {
     public static void Main(string[] args)
     {
-        AppBuilder.Configure<MacApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing=false }).SetupWithoutStarting();
+        AppBuilder.Configure<ReceiverApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing=false }).SetupWithoutStarting();
         int opens=0;
         var output=new FakeAudio();
         var window=new RadioWindow(_=> { Interlocked.Increment(ref opens); return output; });

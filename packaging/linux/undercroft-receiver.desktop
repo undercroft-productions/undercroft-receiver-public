@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Undercroft Receiver
+Comment=Listen to KiwiSDR and UberSDR receivers
+Exec=undercroft-receiver
+Icon=undercroft-receiver
+Terminal=false
+Categories=AudioVideo;Audio;HamRadio;
+Keywords=SDR;shortwave;radio;KiwiSDR;UberSDR;
