@@ -19,7 +19,7 @@ sealed class RadioWindow : Window
     readonly ComboBox modes = new() { ItemsSource = new[] { "AM", "USB", "LSB", "CW", "NFM" }, SelectedIndex = 0 };
     readonly TextBox address = new() { Watermark = "Receiver URL or host:port" };
 #if UNDERCROFT_LINUX
-    internal const string PlatformTitle = "Linux Beta 1", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
+    internal const string PlatformTitle = "Linux Beta 2", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Control;
     static string ConfigurationPath()
     {
@@ -30,15 +30,19 @@ sealed class RadioWindow : Window
     }
     static IAudioPlayer DefaultAudio(double value) => new OpenAlPlayer(value);
 #else
-    internal const string PlatformTitle = "Mac Beta 2", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
+    internal const string PlatformTitle = "Mac Beta 3", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Meta;
     static string ConfigurationPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "Library", "Application Support", "Undercroft Receiver", "mac-pilot.json");
     static IAudioPlayer DefaultAudio(double value) => new AudioQueuePlayer(value);
 #endif
-    readonly TextBox frequency = new() { Text = "9395", FontSize = 29, FontFamily = new FontFamily(DialFont), Foreground = Green };
+    readonly TextBox frequency = new() { Text = "9395", FontSize = 29, Padding = new Thickness(8,2), MinHeight=40, FontFamily = new FontFamily(DialFont), Foreground = Green };
     readonly TextBlock status = new() { Text = "Choose a receiver and start listening.", Foreground = Dim, TextTrimming = TextTrimming.CharacterEllipsis };
-    readonly TextBlock sessionNotice = new() { Text="Not connected.", Foreground=Dim, TextWrapping=TextWrapping.Wrap, MaxLines=2, TextTrimming=TextTrimming.CharacterEllipsis, Focusable=true };
+    readonly ReceiverTicker ticker=new();
+    readonly CheckBox scroll=new() { Content="Scroll details", IsChecked=true, FontSize=12, MinHeight=32,
+        VerticalContentAlignment=VerticalAlignment.Center };
+    string notice="Not connected.";
+    bool loadingPreferences=true;
     readonly TextBlock utc = new() { Foreground = Dim };
     readonly Slider volume = new() { Minimum = 0, Maximum = 100, Value = 65, Width = 145 };
     readonly Button connect = ButtonFor("Start receiver", true);
@@ -70,6 +74,13 @@ sealed class RadioWindow : Window
         {
             if (receivers.SelectedItem is ReceiverEntry rx) { protocol.SelectedIndex = rx.Protocol=="UberSDR"?1:0; address.Text = rx.Address; }
         };
+        address.TextChanged+=(_,_)=>RefreshTicker();
+        protocol.SelectionChanged+=(_,_)=>RefreshTicker();
+        scroll.IsCheckedChanged+=(_,_)=>{
+            ticker.SetMotion(scroll.IsChecked==true);
+            if(!loadingPreferences) SavePreferences();
+        };
+        ToolTip.SetTip(scroll,"Scroll long receiver details. Hover over the line or focus it with Tab to pause.");
         connect.Click += (_, _) => Toggle();
         volume.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) audio?.SetVolume(volume.Value/100); };
         frequency.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Tune(); e.Handled=true; } };
@@ -80,6 +91,9 @@ sealed class RadioWindow : Window
         };
         Content = BuildLayout();
         LoadPreferences();
+        loadingPreferences=false;
+        ticker.SetMotion(scroll.IsChecked==true);
+        RefreshTicker();
         Tune();
         long lastSecond=-1;
         timer.Tick += (_, _) =>
@@ -87,6 +101,7 @@ sealed class RadioWindow : Window
             PollAudioFailure();
             face.Advance();
             display.Advance();
+            ticker.Advance(Environment.TickCount64,IsActive&&WindowState!=WindowState.Minimized);
             var now=DateTimeOffset.UtcNow;
             if(now.ToUnixTimeSeconds()!=lastSecond)
             {
@@ -116,18 +131,32 @@ sealed class RadioWindow : Window
         var layout = new Grid { RowDefinitions = new RowDefinitions("112,Auto,*,Auto"), RowSpacing = 10, Margin = new Thickness(16) };
         void Add(Control c,int row) { Grid.SetRow(c,row); layout.Children.Add(c); }
         Add(face,0);
-        var controls = new Grid { ColumnDefinitions = new ColumnDefinitions("260,*,Auto"), ColumnSpacing=10 };
-        controls.Children.Add(Panel("FREQUENCY  /  kHz", new StackPanel { Spacing=5, Children={frequency,Horizontal(modes, Click("Tune",()=>Tune()))} }));
-        var rxControls = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), ColumnSpacing=8, RowSpacing=7 };
-        Grid.SetColumnSpan(receivers,2); rxControls.Children.Add(receivers);
-        Grid.SetRow(address,1); rxControls.Children.Add(address);
-        Grid.SetRow(protocol,1); Grid.SetColumn(protocol,1); rxControls.Children.Add(protocol);
-        var rxPanel = Panel("RECEIVER  /  NETWORK",rxControls); Grid.SetColumn(rxPanel,1); controls.Children.Add(rxPanel);
-        var buttons = Panel("CONNECTION",new StackPanel { Spacing=7, Children = { connect, Click("Refresh receivers", async () => await RefreshAsync()) } });
-        Grid.SetColumn(buttons,2); controls.Children.Add(buttons);
-        Grid.SetRow(sessionNotice,1);
+        var controls = new Grid { ColumnDefinitions = new ColumnDefinitions("245,*"), ColumnSpacing=10 };
+        var tunePane=new Grid { RowDefinitions=new RowDefinitions("18,40,34,34"), RowSpacing=5 };
+        var dialActions=Horizontal(modes,Click("Tune",()=>Tune()));
+        var tuneLegend=Legend("01  /  FREQUENCY");
+        tuneLegend.ZIndex=1; tuneLegend.Height=16;
+        Place(tunePane,tuneLegend,0);
+        Place(tunePane,new TextBlock { Text="kHz  ·  add MHz to enter MHz", FontSize=11, Height=18, Foreground=Dim,
+            TextTrimming=TextTrimming.CharacterEllipsis, VerticalAlignment=VerticalAlignment.Center },2);
+        Place(tunePane,frequency,1);
+        Place(tunePane,dialActions,3);
+        controls.Children.Add(Case(tunePane));
+
+        var rxPane=new Grid { RowDefinitions=new RowDefinitions("18,40,34,34"), RowSpacing=5 };
+        rxPane.Children.Add(Legend("02  /  RECEIVER  /  INPUT"));
+        var addressRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing=7 };
+        addressRow.Children.Add(address); Place(addressRow,protocol,0,1);
+        Place(rxPane,receivers,1); Place(rxPane,addressRow,2);
+        var rxActions=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), ColumnSpacing=5 };
+        rxActions.Children.Add(Horizontal(connect,Click("Refresh",async()=>await RefreshAsync())));
+        Place(rxActions,scroll,0,1);
+        Place(rxPane,rxActions,3);
+        Place(controls,Case(rxPane),0,1);
         var connectionLayout=new Grid { RowDefinitions=new RowDefinitions("Auto,Auto"), RowSpacing=5 };
-        connectionLayout.Children.Add(controls); connectionLayout.Children.Add(sessionNotice);
+        connectionLayout.Children.Add(controls);
+        Place(connectionLayout,new Border { Background=Ink("#10191C"), BorderBrush=Slate, BorderThickness=new Thickness(1),
+            CornerRadius=new CornerRadius(5), Child=ticker },1);
         Add(connectionLayout,1);
 
         var middle = new Grid { ColumnDefinitions=new ColumnDefinitions("*,255"), ColumnSpacing=10 };
@@ -171,7 +200,10 @@ sealed class RadioWindow : Window
         return layout;
     }
     static Control Case(Control content)=>new Border { Background=Ink("#131C22"), BorderBrush=Slate, BorderThickness=new Thickness(1), CornerRadius=new CornerRadius(12), Padding=new Thickness(10), Child=content };
-    static Control Panel(string caption,Control content)=>Case(new StackPanel { Spacing=6, Children={Legend(caption),content} });
+    static void Place(Grid grid,Control child,int row,int column=0)
+    {
+        Grid.SetRow(child,row); Grid.SetColumn(child,column); grid.Children.Add(child);
+    }
     static TextBlock Legend(string text)=>new() { Text=text, FontSize=11, Foreground=Green, VerticalAlignment=VerticalAlignment.Center };
     static StackPanel Horizontal(params Control[] controls)
     {
@@ -241,8 +273,25 @@ sealed class RadioWindow : Window
     }
     void ShowSession(string message)
     {
-        sessionNotice.Text = message;
-        ToolTip.SetTip(sessionNotice, message);
+        notice=message;
+        status.Text=message;
+        RefreshTicker();
+    }
+    void RefreshTicker()
+    {
+        var protocolName=protocol.SelectedItem as string ?? "KiwiSDR";
+        var valid=Discovery.Validate(address.Text??"",out var root);
+        var host=valid ? root.Authority : "";
+        var selected=receivers.SelectedItem is ReceiverEntry rx && rx.Protocol==protocolName &&
+            Discovery.Validate(rx.Address,out var listed) && valid && root==listed ? rx : null;
+        string stage=active?"Active":busy?"Target":"Selected";
+        var entries=new[] { notice,
+            selected is not null ? $"{stage}: {selected.Name}" : host.Length>0 ? $"{stage}: manual receiver" : "",
+            selected?.Place, host.Length>0?protocolName:"", host };
+        ticker.SetMessage(string.Join("   •   ",entries
+            .Where(v=>!string.IsNullOrWhiteSpace(v))
+            .Select(v=>string.Join(" ",v!.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)))
+            .Select(v=>v.Length<=200?v:v[..199].TrimEnd()+"…")));
     }
     void SetTargetEnabled(bool enabled)
     {
@@ -274,10 +323,7 @@ sealed class RadioWindow : Window
         var id = ++session;
         string? error = null;
         display.Reset();
-        var host = root.IsDefaultPort ? root.Host : root.Authority;
-        var name = receivers.SelectedItem is ReceiverEntry item &&
-            Discovery.Validate(item.Address,out var listed) && listed == root ? $"{item.Name} · {host}" : host;
-        face.State=1; ShowSession($"Connecting to {name}…"); connect.Content="Cancel connection";
+        face.State=1; ShowSession("Connecting…"); connect.Content="Cancel connection";
         void Pcm(byte[] pcm)
         {
             lock (sessionGate)
@@ -332,7 +378,7 @@ sealed class RadioWindow : Window
             kiwi?.SetWaterfallView(zoom,hz);
             kiwi?.RequestAudio();
             face.State=2; display.Active=true; connect.Content="Stop receiver";
-            ShowSession($"Receiving: {name}");
+            ShowSession("Receiving");
             SavePreferences();
         }
         catch(Exception ex)
@@ -380,6 +426,7 @@ sealed class RadioWindow : Window
             frequency.Text=pref.Frequency; modes.SelectedItem=pref.Mode;
             if(modes.SelectedIndex<0) modes.SelectedIndex=0;
             volume.Value=Math.Clamp(pref.Volume,0,100);
+            scroll.IsChecked=pref.ScrollReceiverDetails;
         }
         catch(Exception ex) when(ex is IOException or JsonException or UnauthorizedAccessException) { }
     }
@@ -388,10 +435,10 @@ sealed class RadioWindow : Window
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
-            File.WriteAllText(configPath+".tmp",JsonSerializer.Serialize(new Preferences(address.Text??"",protocol.SelectedItem as string??"KiwiSDR",frequency.Text??"9395",Mode,volume.Value)));
+            File.WriteAllText(configPath+".tmp",JsonSerializer.Serialize(new Preferences(address.Text??"",protocol.SelectedItem as string??"KiwiSDR",frequency.Text??"9395",Mode,volume.Value,scroll.IsChecked==true)));
             File.Move(configPath+".tmp",configPath,true);
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
     }
-    sealed record Preferences(string Address,string Protocol,string Frequency,string Mode,double Volume);
+    sealed record Preferences(string Address,string Protocol,string Frequency,string Mode,double Volume,bool ScrollReceiverDetails=true);
 }

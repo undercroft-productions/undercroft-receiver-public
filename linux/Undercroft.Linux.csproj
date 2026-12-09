@@ -2,12 +2,12 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UndercroftReceiver</AssemblyName><Version>1.3.0-linux.beta.1</Version>
+    <AssemblyName>UndercroftReceiver</AssemblyName><Version>1.4.1-linux.beta.2</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NuGetAudit>true</NuGetAudit><DefineConstants>$(DefineConstants);UNDERCROFT_MAC;UNDERCROFT_LINUX</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../mac/Faceplate.cs;../mac/RadioWindow.cs;../mac/Program.cs" LinkBase="Desktop" />
+    <Compile Include="../mac/ReceiverTicker.cs;../mac/Faceplate.cs;../mac/RadioWindow.cs;../mac/Program.cs" LinkBase="Desktop" />
     <Compile Include="../mac/IAudioPlayer.cs" Link="Desktop/IAudioPlayer.cs" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.15" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.15" />

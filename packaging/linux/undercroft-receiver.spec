@@ -1,6 +1,6 @@
 Name:           undercroft-receiver
-Version:        1.3.0
-Release:        0.1.beta1
+Version:        1.4.1
+Release:        0.1.beta2
 Summary:        Desktop listening console for KiwiSDR and UberSDR
 License:        MIT
 URL:            https://github.com/undercroft-productions/undercroft-receiver-public
