@@ -11,15 +11,28 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 
 ## Windows download
 
-The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.0.0) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices. Install the official [Microsoft .NET 10 Desktop Runtime (Windows x64)](https://dotnet.microsoft.com/download/dotnet/10.0) first if it's not already installed. The ZIP does not bundle the runtime.
+> [!IMPORTANT]
+> **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. The plain .NET Runtime is not enough. The Undercroft ZIP does not include the runtime.
+
+The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.0.0) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Quick start
 
-1. **Extract the whole ZIP** and launch `Undercroft Receiver.exe`. Keep the other extracted files with it.
+1. **Install the .NET 10 Desktop Runtime (Windows x64)** if it is not already installed. Then extract the whole ZIP and launch `Undercroft Receiver.exe`. Keep the other extracted files with it.
 2. **Choose a receiver.** Start with a built-in KiwiSDR under **Receivers → Starter**, then select **Start receiver**. If it’s busy, try another receiver. **Refresh** pulls the public directory.
 3. **Find something to hear.** Double-click a station in **Presets**, or press **Ctrl+L** and enter a frequency such as `9395 kHz`. Try **On Air** for scheduled broadcasts and alternate receiver suggestions. A schedule or preset is a place to look, not a guarantee you’ll hear the station.
 
 **Already listening?** Press **Ctrl+R** to start or stop a WAV aircheck, or open **Logbook** to make a quick note. **Ctrl+Enter** starts or stops the selected connection.
+
+## If the app won’t open
+
+Run `dotnet --list-runtimes` in PowerShell. Look for `Microsoft.WindowsDesktop.App 10.0.x`, with `x` being the installed patch number. If it’s missing, install the Desktop Runtime above, then reopen the same EXE. You don’t need to download Undercroft again.
+
+If the Desktop Runtime is present and the launcher still reports a startup error, open PowerShell in the extracted folder and run the app directly to see the error:
+
+```powershell
+& "$env:ProgramFiles\dotnet\dotnet.exe" '.\Undercroft Receiver.dll'
+```
 
 ## Features
 
