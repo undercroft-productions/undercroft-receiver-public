@@ -16,7 +16,7 @@ No third-party directory, schedule, or forecast datasets are bundled. Files requ
 - Weather data by [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Undercroft converts units and formats conditions for display. [Open-Meteo free endpoint terms](https://open-meteo.com/en/terms) are separate from the data license and apply to noncommercial use; do not assume the free endpoint is available for commercial deployments.
 - City search uses [GeoNames](https://www.geonames.org/export/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) via [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api); results are formatted for display. US postal lookup uses [Zippopotam.us](https://docs.zippopotam.us/docs/v1/).
 
-## Receiver preview
+## Additional receiver services
 
 - [ZstdSharp.Port](https://github.com/oleg-st/ZstdSharp) (MIT) decompresses the UberSDR PCM stream. Full notice: THIRD-PARTY-ZSTDSHARP.txt.
-- [UberSDR](https://ubersdr.org/), [SDRconnect](https://sdrplay.com/websocket-api/), and [FM-DX Webserver](https://fmdx.org/projects/webserver.php) are separately operated. This preview implements receive-only clients for their interfaces and does not bundle their server software.
+- [UberSDR](https://ubersdr.org/), [SDRconnect](https://sdrplay.com/websocket-api/), and [FM-DX Webserver](https://fmdx.org/projects/webserver.php) are separately operated. Undercroft implements receive-only clients for their interfaces and does not bundle their server software.

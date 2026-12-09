@@ -1,6 +1,6 @@
 # Undercroft Receiver
 
-> **1.1 preview branch.** Adds UberSDR, My Shack via SDRconnect, and FM-DX. See [setup and test steps](docs/RECEIVER-PREVIEW.md). The public 1.0 release is unchanged.
+> **New in 1.1:** UberSDR, My Shack via SDRconnect, and FM-DX. See the [receiver setup guide](docs/RECEIVERS.md).
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
@@ -16,7 +16,7 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 > [!IMPORTANT]
 > **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
-The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.0.0) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
+[GitHub Releases](https://github.com/undercroft-productions/undercroft-receiver-public/releases) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Quick start
 
@@ -70,7 +70,10 @@ If the Desktop Runtime is present and the launcher still reports a startup error
 - **KiwiSDR:** Native tuning, audio, and waterfall where available. Scanning can dwell on stronger signals.
 - **OpenWebRX:** Experimental native support. Coverage depends on the server’s active profile; scans step through eligible frequencies on a timer.
 - **Classic WebSDR:** Opens the selected receiver in your browser.
-- **Not supported in 1.0:** Locally attached USB radio hardware, native classic WebSDR audio, SpyServer, FM-DX, and transmitting. There is no Mac, Linux, or hosted browser edition.
+- **UberSDR:** Native audio and tuning. On Air can compare the signal-to-noise of a few public receivers. No native waterfall.
+- **My Shack (SDRconnect):** Tune, listen, and view the spectrum of an RSP served by SDRconnect over its WebSocket API.
+- **FM-DX:** Public FM audio and RDS when supplied. Some receivers limit tuning.
+- **Not supported:** Direct USB hardware control, native classic WebSDR audio, SpyServer, and transmitting. There is no Mac, Linux, or hosted browser edition.
 
 ## Field guides
 

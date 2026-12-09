@@ -99,7 +99,7 @@ partial class ConsoleWindow {
  }
  void StartScan(IEnumerable<Preset> list){
   if(radio is not {IsConnected:true} client||capture is not null||busy){PaintState("Connect a receiver and stop any recording before scanning.");return;}
-  if(client.IsPreview){PaintState("Preset scanning is not yet available on preview receivers.");return;}
+  if(client.IsPreview){PaintState("Preset scanning is not yet available on UberSDR, SDRconnect, or FM-DX.");return;}
   if(client.IsWeb&&client.ProfileSpan<=0){PaintState("Wait for the OpenWebRX profile to load before scanning.");return;}
   var eligible=Catalog.ScanEntries(list,client.IsWeb,client.ProfileCenter,client.ProfileSpan);
   if(eligible.Length<2){PaintState(client.IsWeb?"Scan needs two frequencies within the active OpenWebRX profile.":"Scan needs two frequencies in the KiwiSDR 10–30000 kHz range.");return;}

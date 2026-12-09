@@ -13,6 +13,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NAudio.Wave;
 
+if(args is ["--ubersdr-live", var receiverAddress]){
+ await UberSdrChecks.RunLiveAsync(receiverAddress);
+ return;
+}
+
 PresetChecks.VerifyPresetCatalog();
 LocalWeatherChecks.Verify();
 BackupPackageChecks.Verify();

@@ -1,4 +1,4 @@
-UNDERCROFT RECEIVER | WINDOWS x64
+UNDERCROFT RECEIVER 1.1 | WINDOWS x64
 
 1. Install Microsoft .NET 10 Desktop Runtime (x64) if needed:
    https://dotnet.microsoft.com/download/dotnet/10.0
@@ -10,6 +10,7 @@ installed .NET runtime without administrator privileges. The runtime is
 not included. This is not a single-file installer; keep the DLLs and
 configuration files alongside the EXE.
 
-See LICENSE, THIRD-PARTY-KIWIDX.txt, THIRD-PARTY-NAUDIO.txt, and
+See LICENSE, THIRD-PARTY-KIWIDX.txt, THIRD-PARTY-NAUDIO.txt,
+THIRD-PARTY-ZSTDSHARP.txt, and
 THIRD-PARTY.md for the code and third-party notices. See PRIVACY.md
 for network connections and local storage.

@@ -13,6 +13,6 @@ Station favorites, the logbook, cached listings, weather preferences, and listen
 
 **Nearest Baltimore** uses a fixed reference point in the software, not your location. The app provides tools to listen; it does not guarantee receiver availability, signal identity, or whether a transmission may be recorded or redistributed in your jurisdiction.
 
-### 1.1 preview receivers
+### Additional receivers in 1.1
 
 Manually refreshing Receivers also asks the UberSDR and FM-DX directories for public receiver metadata. **Find clearest** opens a short receive-only session with up to three eligible public UberSDR tunnels to compare signal-to-noise; those hosts see your IP address, frequency, and modulation. Direct listening, whether on a public receiver or your own SDRconnect server, connects to the selected host. Your local SDRconnect address is not sent to either public directory.

@@ -9,6 +9,19 @@ using Microsoft.Extensions.Logging;
 using ZstdSharp;
 
 static class UberSdrChecks {
+ public static async Task RunLiveAsync(string address){
+  using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+  await using var radio=new UberSdrClient();
+  int byteCount=0,nonzeroFrames=0;
+  radio.Audio+=pcm=>{
+   Interlocked.Add(ref byteCount,pcm.Length);
+   if(Array.Exists(pcm,b=>b!=0))Interlocked.Increment(ref nonzeroFrames);
+  };
+  await radio.ConnectAsync(address,9_395_000,"AM",8000,deadline.Token);
+  await Task.Delay(3000,deadline.Token);
+  Require(radio.IsConnected&&Volatile.Read(ref byteCount)>=48000&&Volatile.Read(ref nonzeroFrames)>1,"live audio on 9395 kHz AM");
+  Console.WriteLine($"Live UberSDR 9395 kHz AM: {byteCount} decoded bytes, {nonzeroFrames} nonzero audio frames.");
+ }
  public static async Task RunAsync(){
   var b=WebApplication.CreateBuilder();
   b.Logging.ClearProviders();
@@ -50,10 +63,13 @@ static class UberSdrChecks {
    Require(msg.RootElement.GetProperty("mode").GetString()=="usb"&&msg.RootElement.GetProperty("frequency").GetInt32()==9_397_000&&msg.RootElement.GetProperty("bandwidthLow").GetInt32()==300,"retuning command");
 
    var decoder=new UberSdrPcm();
+   var wrongMagic=Packet();
+   "PC"u8.CopyTo(wrongMagic);
+   Require(!decoder.TryDecode(wrongMagic,false,out _,out _,out _,out _),"reject byte-swapped full header");
    var malformed=Packet();
    malformed[24]=0;
    Require(!decoder.TryDecode(malformed,false,out _,out _,out _,out _),"malformed channel count");
-   byte[] minimal=new byte[13+8];"PM"u8.CopyTo(minimal);minimal[2]=1;
+   byte[] minimal=new byte[13+8];"MP"u8.CopyTo(minimal);minimal[2]=2;
    Require(!decoder.TryDecode(minimal,false,out _,out _,out _,out _),"minimal frame before format discovery");
    Require(decoder.TryDecode(Packet(),false,out _,out _,out _,out _)&&decoder.TryDecode(minimal,false,out byte[] silence,out _,out _,out _)
      &&silence.AsSpan().SequenceEqual(new byte[2]),"minimal packet with cached format");
@@ -75,10 +91,10 @@ static class UberSdrChecks {
  }
  static byte[] Packet(){
   byte[] p=new byte[37+8];
-  "PC"u8.CopyTo(p);p[2]=2;p[3]=2;
-  BinaryPrimitives.WriteInt32BigEndian(p.AsSpan(20),24000);p[24]=2;
-  BinaryPrimitives.WriteSingleBigEndian(p.AsSpan(25),-50);
-  BinaryPrimitives.WriteSingleBigEndian(p.AsSpan(29),-100);
+  "CP"u8.CopyTo(p);p[2]=2;p[3]=2;
+  BinaryPrimitives.WriteInt32LittleEndian(p.AsSpan(20),24000);p[24]=2;
+  BinaryPrimitives.WriteSingleLittleEndian(p.AsSpan(25),-50);
+  BinaryPrimitives.WriteSingleLittleEndian(p.AsSpan(29),-100);
   BinaryPrimitives.WriteInt16BigEndian(p.AsSpan(37),500);
   BinaryPrimitives.WriteInt16BigEndian(p.AsSpan(39),700);
   BinaryPrimitives.WriteInt16BigEndian(p.AsSpan(41),900);

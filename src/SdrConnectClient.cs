@@ -209,7 +209,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
             root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         var type = Field(root,"event_type");
         if (type == "auth_request")
-            throw new NotSupportedException("This My Shack preview supports the SDRconnect WebSocket API, not receivers that require API authentication.");
+            throw new NotSupportedException("My Shack supports the SDRconnect WebSocket API, not receivers that require API authentication.");
         if (type is not ("get_property_response" or "property_changed") || Field(root,"device") == "secondary") return;
         if (!double.TryParse(Field(root,"value"), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
             !double.IsFinite(value)) return;

@@ -99,7 +99,7 @@ sealed class UberSdrClient : IPreviewReceiverClient {
   try{tunes.Writer.TryWrite(GetTuning(hz,mode,bandwidth));}
   catch(Exception ex) when(ex is ArgumentException or NotSupportedException){Status?.Invoke(ex.Message);}
  }
- public void SetView(double centerHz,double spanHz) { } // Native preview is audio-only.
+ public void SetView(double centerHz,double spanHz) { } // This client is audio-only.
  async Task SendTuningAsync(){
   try{
    while(await tunes.Reader.WaitToReadAsync(stop.Token).ConfigureAwait(false)){
@@ -176,27 +176,30 @@ sealed class UberSdrClient : IPreviewReceiverClient {
  }
 }
 
-// Decodes PC/PM frames into the application's stable little-endian mono format.
+// Decodes full/minimal PCM frames into the application's stable little-endian mono format.
 // All offsets are wire-defined; the implementation shares no upstream source code.
 sealed class UberSdrPcm {
  public const int OutputRate=12000;
  int rate,channels,phase,total,count,packetVersion;
  internal bool TryDecode(ReadOnlySpan<byte> b,bool metadataOnly,out byte[] audio,out double power,out double noise,out int version){
   audio=Array.Empty<byte>();power=noise=double.NaN;version=0;
-  if(b.Length<13||b[0]!=(byte)'P')return false;
+  if(b.Length<13)return false;
+  // The wire writes the numeric magic little-endian ("CP" or "MP").
+  // Header numbers are little-endian; only the PCM samples are big-endian.
+  ushort magic=BinaryPrimitives.ReadUInt16LittleEndian(b);
   int header;
-  if(b[1]==(byte)'C'){
+  if(magic==0x5043){
    byte v=b[2];
    if(v is not (1 or 2 or 3)||b[3] is not (0 or 2))return false;
    header=v==1?29:37;
    if(b.Length<header)return false;
-   uint r=BinaryPrimitives.ReadUInt32BigEndian(b[20..24]);
+   uint r=BinaryPrimitives.ReadUInt32LittleEndian(b[20..24]);
    int ch=b[24];
    if(r is <8000 or >192000||ch is not (1 or 2))return false;
    if(rate!=r||channels!=ch){phase=total=count=0;rate=(int)r;channels=ch;}
    packetVersion=v;
-   if(v>=2){power=BinaryPrimitives.ReadSingleBigEndian(b[25..29]);noise=BinaryPrimitives.ReadSingleBigEndian(b[29..33]);}
-  }else if(b[1]==(byte)'M'&&b[2]==1&&rate>0){
+   if(v>=2){power=BinaryPrimitives.ReadSingleLittleEndian(b[25..29]);noise=BinaryPrimitives.ReadSingleLittleEndian(b[29..33]);}
+  }else if(magic==0x504D&&rate>0&&b[2]==packetVersion){
    header=13;
   }else return false;
   version=packetVersion;

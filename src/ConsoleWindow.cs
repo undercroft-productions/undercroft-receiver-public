@@ -31,8 +31,8 @@ sealed partial class ConsoleWindow : Form {
  internal static readonly Color Ink=Color.FromArgb(9,11,12), PanelInk=Color.FromArgb(16,20,23),
    Brass=Color.FromArgb(232,190,128), Paper=Color.FromArgb(232,240,239), Dim=Color.FromArgb(162,178,183),
    Rule=Color.FromArgb(65,77,83), Red=Color.FromArgb(248,152,119);
- static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Undercroft Receiver Preview");
- static readonly string Tapes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Undercroft Receiver Preview","Airchecks");
+ static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Undercroft Receiver");
+ static readonly string Tapes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Undercroft Receiver","Airchecks");
  static readonly string PrefFile=Path.Combine(Data,"console.json");
  const string ManualReceiver="Enter receiver URL…";
  static readonly string[] Addresses={"http://sdr.hfunderground.com:8077","http://sdr.hfunderground.com:8075"};
@@ -57,7 +57,7 @@ sealed partial class ConsoleWindow : Form {
   var p=Read();
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
-  Text="Undercroft Receiver 1.1 Preview"; BackColor=Ink; ForeColor=Paper;
+  Text="Undercroft Receiver 1.1"; BackColor=Ink; ForeColor=Paper;
   Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
   StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   var go=ButtonFor("Tune");
