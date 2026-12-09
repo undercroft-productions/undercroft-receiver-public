@@ -60,7 +60,8 @@ sealed partial class ConsoleWindow : Form {
   var p=Read();
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
-  Text=$"Undercroft Receiver {typeof(ConsoleWindow).Assembly.GetName().Version?.ToString(2) ?? "1.4"}"; BackColor=Ink; ForeColor=Paper;
+  var version=typeof(ConsoleWindow).Assembly.GetName().Version;
+  Text=$"Undercroft Receiver {version?.ToString(version.Build>0?3:2) ?? "1.4"}"; BackColor=Ink; ForeColor=Paper;
   Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
   StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   var go=ButtonFor("Tune");
@@ -137,9 +138,16 @@ sealed partial class ConsoleWindow : Form {
   tuningWheel.RaiseTestKey(wheelTest);
   if(!wheelTest.Handled||tuned<=before)throw new InvalidOperationException("The tuning wheel did not advance the dial.");
   Tune(before,true);
-  bool was=custom.Visible;
-  custom.Visible=true;Inspect();
-  custom.Visible=was;
+  bool was=custom.Visible, hadProfile=profile.Visible;
+  var originalStatus=receiverStatus.Text;
+  try{
+   receiverStatus.Text="Active: Westminster · Sky Loop · sdr.hfunderground.com:8077";
+   custom.Visible=false;profile.Visible=false;Inspect();VerifyScaledRowBudgets();
+   custom.Visible=true;Inspect();VerifyScaledRowBudgets();
+   custom.Visible=false;profile.Visible=true;Inspect();VerifyScaledRowBudgets();
+  }finally{
+   profile.Visible=hadProfile;custom.Visible=was;receiverStatus.Text=originalStatus;
+  }
   dial.Text=original;
   Size=new Size(Px(1600),Px(900));Inspect();
   SaveUiPreview();

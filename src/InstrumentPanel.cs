@@ -16,7 +16,14 @@ partial class ConsoleWindow {
  TableLayoutPanel? chassis;
  bool fittingInstrument;
  int? layoutTestDpi;
- static readonly int[] ChassisRows={122,174,55,0,57};
+ const int SourcePickerY=29, SourcePickerH=35;
+ const int SourceStatusY=68, SourceStatusH=19;
+ const int SourceCaptionY=91, SourceCaptionH=16;
+ const int SourceInputY=110, SourceInputH=34;
+ const int SourceActionsY=150, SourceActionsH=35;
+ static readonly int[] ChassisRows={122,202,55,0,57};
+ Rectangle SourceCaptionBounds=>new(Px(13),Px(SourceCaptionY),Math.Max(1,sourceDeck.Width-Px(26)),Px(SourceCaptionH));
+ string SourceCaption=>custom.Visible?"MANUAL ADDRESS":profile.Visible?"RECEIVER PROFILE":"SPECTRUM VIEW   /   BANDWIDTH AND ZOOM";
  readonly Dictionary<Panel,(Action arrange,Control[] children)> instruments=new();
 
  void BuildInstrument(Button go){
@@ -83,7 +90,7 @@ partial class ConsoleWindow {
    int w=tuneDeck.ClientSize.Width;
    Set(dial,Px(22),Px(33),Math.Max(1,w-Px(164)),Px(49));FitDigits();
    Set(tuningWheel,w-Px(84),Px(24),Px(72),Px(72));
-   RowOf(tuneDeck,102,35,(go,62),(mode,0),(ab,41),(less,33),(more,33));
+   RowOf(tuneDeck,120,35,(go,62),(mode,0),(ab,41),(less,33),(more,33));
   },dial,go,mode,ab,less,more,tuningWheel);
   tuneDeck.Paint+=(_,e)=>{
    var g=e.Graphics;DrawPlate(g,tuneDeck,"01","FREQUENCY  /  MODE");
@@ -104,12 +111,12 @@ partial class ConsoleWindow {
 
   receiverStatus.AutoEllipsis=true;receiverStatus.Font=SmallUi;receiverStatus.TextAlign=ContentAlignment.MiddleLeft;receiverStatus.BackColor=Color.Transparent;
   Install(sourceDeck,()=>{
-   RowOf(sourceDeck,29,35,(receiver,0));
-   RowOf(sourceDeck,65,18,(receiverStatus,0));
-   RowOf(sourceDeck,119,35,(link,130),(prior,92),(info,54));
-   if(custom.Visible)RowOf(sourceDeck,85,34,(custom,0));
-   else if(profile.Visible)RowOf(sourceDeck,85,34,(profile,0));
-   else RowOf(sourceDeck,85,34,(bandwidth,0),(zoomOut,39),(zoomIn,39));
+   RowOf(sourceDeck,SourcePickerY,SourcePickerH,(receiver,0));
+   RowOf(sourceDeck,SourceStatusY,SourceStatusH,(receiverStatus,0));
+   RowOf(sourceDeck,SourceActionsY,SourceActionsH,(link,130),(prior,92),(info,54));
+   if(custom.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(custom,0));
+   else if(profile.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(profile,0));
+   else RowOf(sourceDeck,SourceInputY,SourceInputH,(bandwidth,0),(zoomOut,39),(zoomIn,39));
   },receiver,receiverStatus,link,prior,info,custom,profile,bandwidth,zoomOut,zoomIn);
   // Profile and URL use their own line; spectrum view controls stay usable in a second position.
   void RouteChanged(){
@@ -122,8 +129,7 @@ partial class ConsoleWindow {
   }
   sourceDeck.Paint+=(_,e)=>{
    var g=e.Graphics;DrawPlate(g,sourceDeck,"02","RECEIVER  /  INPUT");
-   Plate(g,custom.Visible?"MANUAL ADDRESS":profile.Visible?"RECEIVER PROFILE":"SPECTRUM VIEW   /   BANDWIDTH AND ZOOM",
-    HeaderCaps,new Rectangle(Px(13),Px(71),Math.Max(1,sourceDeck.Width-Px(26)),Px(14)),Active);
+   Plate(g,SourceCaption,HeaderCaps,SourceCaptionBounds,Active);
   };
   memoryDeck.Margin=new Padding(0,0,0,8);
   layout.Controls.Add(memoryDeck,0,2);
@@ -307,14 +313,14 @@ partial class ConsoleWindow {
    TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
  }
  void DrawCalibration(Graphics g,int width){
-  int x=Px(13),end=width-Px(14),y=Px(143);
+  int x=Px(13),end=width-Px(14),y=Px(161);
   if(end-x<Px(166))return;
   Line(g,Rule,x,y,end,y);
   for(int i=0;i<=18;i++){
    int t=x+(end-x)*i/18;
    Line(g,i==9?Brass:Rule,t,y,t,y+Px(i%3==0?6:3));
   }
-  Plate(g,"PRECISION DIAL  /  HF",SmallUi,new Rectangle(x,Px(150),end-x,Px(12)),Active);
+  Plate(g,"PRECISION DIAL  /  HF",SmallUi,new Rectangle(x,Px(168),end-x,Px(12)),Active);
  }
  void DrawInset(Graphics g,Panel p){
   GlassFace(g,new Rectangle(0,0,p.Width-1,p.Height-1),false,Px(12));
@@ -403,6 +409,7 @@ partial class ConsoleWindow {
     if(controls[i].Bounds.IntersectsWith(controls[j].Bounds))
      throw new InvalidOperationException($"Overlapping controls: {controls[i].Text}, {controls[j].Text}.");
   }
+  VerifySourceDeckCaption();
   var meter=SignalWindow;
   if(meter.Left<MastTitle.Right||meter.Right>masthead.ClientSize.Width-Px(195)||meter.Bottom>masthead.ClientSize.Height-Px(9))
    throw new InvalidOperationException("Signal meter overlaps the nameplate or the status instruments.");
@@ -421,11 +428,19 @@ partial class ConsoleWindow {
    throw new InvalidOperationException($"Mode selector text is too narrow: {mode.ClientSize.Width}px at {DeviceDpi} DPI.");
   if(!Fits(dg,dial.Text,dial.Font,dial.ClientRectangle))throw new InvalidOperationException($"Clipped tuning text {dial.Text} at {DeviceDpi} DPI: {dial.ClientSize} / {dial.Font.Size} pt.");
  }
+ void VerifySourceDeckCaption(){
+  var legend=SourceCaptionBounds;
+  if(!sourceDeck.ClientRectangle.Contains(legend)||sourceDeck.Controls.Cast<Control>()
+    .Any(c=>c.Visible&&Rectangle.Inflate(legend,0,Px(2)).IntersectsWith(c.Bounds)))
+   throw new InvalidOperationException($"Receiver caption overlaps a control: {SourceCaption}, {legend}.");
+ }
+
  void VerifyScaledRowBudgets(){
   if(chassis is null)return;
   try{
    foreach(int dpi in new[]{120,144}){
     layoutTestDpi=dpi;FitInstrument();chassis.PerformLayout();
+    VerifySourceDeckCaption();
     var heights=chassis.GetRowHeights();
     if(footerDeck.Bottom>ClientSize.Height||chassis is null||chassis.Bottom>footerDeck.Top+1)
      throw new InvalidOperationException($"DPI {dpi}: bottom-anchored controls exceed the client area.");
