@@ -4,11 +4,11 @@
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
-**A shortwave listening desk for Windows and Apple Silicon Mac (beta). No antenna or radio hardware required.**
+**A shortwave listening desk for Windows, Apple Silicon Mac (beta), and Linux (beta). No antenna or radio hardware required.**
 
 Undercroft Receiver connects to a software-defined radio over the network. Pick a receiver, turn the dial, and listen to what its antenna is actually hearing. The faceplate borrows from classic hi-fi: black glass, backlit legends, a blue analog RF meter, and a red **ON AIR** lamp.
 
-[**Windows download**](#windows-download) · [**Mac beta download**](#mac-beta-download) · [Build from source](#build-from-source) ·
+[**Windows download**](#windows-download) · [**Mac beta download**](#mac-beta-download) · [**Linux beta downloads**](#linux-beta-downloads) · [Build from source](#build-from-source) ·
 [Quick start](#quick-start) · [What to listen to](#what-to-listen-to) · [Features](#features) · [Screenshots](#screenshots)
 
 ## Windows download
@@ -26,9 +26,19 @@ Requires an **Apple Silicon Mac running macOS 27 or later**. No separate .NET in
 
 The Mac beta is a listening build with KiwiSDR audio and waterfall, presets, and manual UberSDR. Windows remains the full edition.
 
+## Linux beta downloads
+
+| Distribution family | x86-64 download |
+| --- | --- |
+| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-linux-beta1-amd64.deb) |
+| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-1.3.0-0.1.beta1.x86_64.rpm) |
+| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.3.0-linux.beta.1/undercroft-receiver-1.3.0.beta1-1-x86_64.pkg.tar.zst) |
+
+[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0-linux.beta.1). No separate .NET install is needed. Linux Beta 1 supports KiwiSDR and UberSDR; My Shack / SDRconnect is not included. The packaged launcher passed a Debian 13 tuning, waterfall, and audio test; native Fedora, RHEL, and Arch installs aren't yet verified.
+
 ## Quick start
 
-*These steps are for Windows. For Mac, see the [beta installation instructions](#mac-beta-download).*
+*These steps are for Windows. For Mac or Linux, see the [Mac beta instructions](#mac-beta-download) or [Linux packages](#linux-beta-downloads).*
 
 1. **Install the .NET 10 Desktop Runtime (Windows x64)** if it is not already installed. Then extract the whole ZIP and launch `Undercroft Receiver.exe`. Keep the other extracted files with it.
 2. **Choose a receiver.** Start with a built-in KiwiSDR under **Receivers → Starter**, then select **Start receiver**. If it’s busy, try another receiver. **Refresh** pulls the public directory.
@@ -131,7 +141,7 @@ The **LIVE AUDIO** antenna pulses with incoming audio on UberSDR, FM-DX, and oth
 - **UberSDR:** Native audio and tuning. On Air can compare the signal-to-noise of a few public receivers. No native waterfall.
 - **My Shack (SDRconnect):** Tune, listen, and view the spectrum of an RSP served by SDRconnect over its WebSocket API.
 - **FM-DX:** Public FM audio and RDS when supplied. Some receivers limit tuning.
-- **Not supported:** Direct USB hardware control, native classic WebSDR audio, SpyServer, and transmitting. The [Mac beta](#mac-beta-download) supports fewer receiver types and features. There is no Linux or hosted browser edition yet.
+- **Not supported:** Direct USB hardware control, native classic WebSDR audio, SpyServer, and transmitting. The [Mac](#mac-beta-download) and [Linux](#linux-beta-downloads) betas support fewer receiver types and features. There is no hosted browser edition.
 
 ## Field guides
 
