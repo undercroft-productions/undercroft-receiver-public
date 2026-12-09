@@ -9,7 +9,7 @@
 Undercroft Receiver connects to a software-defined radio over the network. Pick a receiver, turn the dial, and listen to what its antenna is actually hearing. The faceplate borrows from classic hi-fi: black glass, backlit legends, a blue analog RF meter, and a red **ON AIR** lamp.
 
 [**Windows download**](#windows-download) · [Build from source](#build-from-source) ·
-[Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots)
+[Quick start](#quick-start) · [What to listen to](#what-to-listen-to) · [Features](#features) · [Screenshots](#screenshots)
 
 ## Windows download
 
@@ -25,6 +25,41 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 3. **Find something to hear.** Double-click a station in **Presets**, or press **Ctrl+L** and enter a frequency such as `9395 kHz`. Try **On Air** for scheduled broadcasts and alternate receiver suggestions. A schedule or preset is a place to look, not a guarantee you’ll hear the station.
 
 **Already listening?** Press **Ctrl+R** to start or stop a WAV aircheck, or open **Logbook** to make a quick note. **Ctrl+Enter** starts or stops the selected connection.
+
+## What to listen to
+
+### Tune your first station
+
+1. In **Receivers**, select an HF receiver and click **Listen**. For eastern North America, try **Westminster Sky Loop** (KiwiSDR) or refresh the list and try **NA5B** (UberSDR). If one is busy or noisy, try another receiver in the region.
+2. Press **Ctrl+L** to focus the dial. For WRMI, enter `9395 kHz`, select **AM**, then click **Tune** or press **Enter**. You can also enter `9.395 MHz`; use an explicit unit if you're unsure. Leave bandwidth on **Auto** to start.
+3. For a scheduled show, try **On Air → Update** and search by frequency or broadcaster. Select the listing and try **Find clearest** on compatible UberSDRs, or tune directly if the show isn't named in the list. On audio-only receivers, the blue **LIVE AUDIO** antenna replaces the waterfall.
+
+### Starter frequencies
+
+| Tune (kHz) | Mode | What to listen for |
+| --- | --- | --- |
+| **10000**, **5000**, **15000** | AM | [NIST WWV](https://www.nist.gov/pml/time-and-frequency-division/time-distribution/radio-station-wwv) time ticks and a voice minute marker. Try **10000** first, **5000** after dark, and **15000** in daylight. WWVH in Hawaii shares these frequencies, so listen for the station ID. |
+| **9395** | AM | [WRMI](https://wrmi.net/schedule/) from Florida, aimed at North America. Start here for music and radio hobby shows in the evening. |
+| **5950** | AM | [WRMI](https://wrmi.net/schedule/), a lower-frequency evening option for North America. The programming isn't necessarily the same as on 9395. |
+| **7490** | AM | [WBCQ The Planet](https://www.wbcq.com/schedule/) from Maine. Try a northeastern U.S. receiver around showtime. |
+| **9955** | AM | [WRMI](https://wrmi.net/schedule/) aimed toward Latin America. If it fades on a northeastern receiver, try one in the southeastern U.S. or Caribbean. WRMI also streams this channel on its website. |
+| **15770** | AM | [WRMI](https://wrmi.net/schedule/) aimed toward Europe. Try it during daylight or compare with a European receiver. |
+
+### A few shows worth catching
+
+**North American winter schedule (B26), checked December 9, 2026.** These are selected published slots, not a live guarantee. The app's clock is in **UTC**. In U.S. winter, **EST = UTC−5**, so a late evening show can appear under **the next day** in UTC. Recheck the source after a clock change or seasonal schedule change.
+
+| Show | U.S. Eastern (EST) | Start (UTC) | Tune (AM) |
+| --- | --- | --- | --- |
+| [Blues Radio International](https://wrmi.net/programs/blues-radio-international/) · live blues and interviews | Tuesday 8:00 p.m. | Wednesday 01:00 | **9395 kHz** · WRMI |
+| [CQ Calling](https://wrmi.net/programs/cq-calling/) · ham radio and shortwave listening | Thursday 7:30 p.m. | Friday 00:30 | **9395 kHz** · WRMI |
+| [Early Jazz Radio Broadcast International](https://wrmi.net/programs/early-jazz-radio-broadcast/) · ragtime through big-band swing | Thursday 11:00 p.m. | Friday 04:00 | **5950 kHz** · WRMI |
+| [Early Jazz Radio Broadcast International](https://wrmi.net/programs/early-jazz-radio-broadcast/) · another airing | Friday 9:00 p.m. | Saturday 02:00 | **9395 kHz** · WRMI |
+| [Marion’s Attic](https://www.wbcq.com/schedule/index.php?fn=p&id=27) · early records and cylinders | Sunday 5:00 p.m. | Sunday 22:00 | **7490 kHz** · WBCQ |
+| [Tom Call Theater](https://www.wbcq.com/schedule/index.php?fn=p&id=330) · the slot after Marion’s Attic | Sunday 6:00 p.m. | Sunday 23:00 | **7490 kHz** · WBCQ |
+| [Blues Radio International](https://wrmi.net/programs/blues-radio-international/) · another airing | Sunday 9:00 p.m. | Monday 02:00 | **9955 kHz** · WRMI |
+
+If a show is missing, check the [WRMI transmitter schedule](https://wrmi.net/schedule/) or [WBCQ program guide](https://www.wbcq.com/schedule/), confirm the UTC day and mode, and try a different receiver. Hearing a carrier doesn't confirm which show is playing.
 
 ## If the app won’t open
 
