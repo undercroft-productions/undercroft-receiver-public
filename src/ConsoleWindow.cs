@@ -57,7 +57,7 @@ sealed partial class ConsoleWindow : Form {
   var p=Read();
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
-  Text="Undercroft Receiver 1.1"; BackColor=Ink; ForeColor=Paper;
+  Text="Undercroft Receiver 1.2"; BackColor=Ink; ForeColor=Paper;
   Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
   StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   var go=ButtonFor("Tune");
@@ -262,7 +262,13 @@ sealed partial class ConsoleWindow : Form {
   NormalizeReceiverDial();
   fault=null;busy=true;var client=new RadioSession(Protocol,playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
   PaintState("Connecting to "+uri.Authority+"…");
-  client.DemodulatedAudio+=pcm=>{if(client.SampleRate==Undercroft.Images.AudioTones.Rate&&ReferenceEquals(Volatile.Read(ref radio),client))Volatile.Read(ref imageDecoder)?.Receive(pcm);};
+  var activity=new AudioActivity();
+  spectrum.SetAudioActivity(activity);
+  client.DemodulatedAudio+=pcm=>{
+   if(!ReferenceEquals(Volatile.Read(ref radio),client))return;
+   if(spectrum.AudioOnly)activity.Observe(pcm,Environment.TickCount64);
+   if(client.SampleRate==Undercroft.Images.AudioTones.Rate)Volatile.Read(ref imageDecoder)?.Receive(pcm);
+  };
   ObserveRfMeter(client);
   string? receiverInfo=null;
   client.ReceiverInfo+=info=>Post(()=>{
@@ -330,7 +336,7 @@ sealed partial class ConsoleWindow : Form {
  }
 }
 
-sealed class Spectrum : Control {
+sealed partial class Spectrum : Control {
  const int W=1024,H=250, Ruler=29, Scope=83;
  readonly Bitmap image=new(W,H,PixelFormat.Format32bppRgb);
  readonly int[] pixels=new int[W];
@@ -339,7 +345,17 @@ sealed class Spectrum : Control {
  byte[]? line;
  PointF[] tracePoints=Array.Empty<PointF>();
  [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
- public bool AudioOnly{get;set;}
+ public bool AudioOnly{
+  get=>Volatile.Read(ref audioOnly);
+  set{
+   if(audioOnly==value)return;
+   Volatile.Write(ref audioOnly,value);
+   beaconLevel=0;beaconPhase=0;
+   AccessibleName=value?"Live receiver audio. Spectrum unavailable.":"Spectrum and waterfall. Click to tune.";
+   Cursor=value?Cursors.Default:Cursors.Cross;
+   UpdateBeaconTimer();Invalidate();
+  }
+ }
  public double Center{get;private set;}
  public double Span{get;private set;}
  [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -347,7 +363,7 @@ sealed class Spectrum : Control {
  [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
  public (int Low,int High) Limits{get;set;}
  public event Action<double>? TuneRequested;
- public Spectrum(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);BackColor=ConsoleWindow.ScopeInk;Cursor=Cursors.Cross;AccessibleName="Spectrum and waterfall. Click to tune.";Clear();}
+ public Spectrum(){DoubleBuffered=true;SetStyle(ControlStyles.ResizeRedraw|ControlStyles.AllPaintingInWmPaint|ControlStyles.Opaque,true);BackColor=ConsoleWindow.ScopeInk;Cursor=Cursors.Cross;AccessibleName="Spectrum and waterfall. Click to tune.";beaconClock.Tick+=(_,_)=>AdvanceBeacon();VisibleChanged+=(_,_)=>UpdateBeaconTimer();Clear();}
  static int ColorFor(int v){
   var x=Math.Clamp((v-106)/75.0,0,1);
   // Dark navy floor, blue mids, pale cyan for hot signals.
@@ -371,6 +387,7 @@ sealed class Spectrum : Control {
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.Clear(BackColor);
   if(Width<=1||Height<=1)return;
+  if(AudioOnly&&line is null){DrawBeacon(g);return;}
   int ruler=Math.Min(Height,Ruler*DeviceDpi/96),scope=Math.Min(Math.Max(0,Height-ruler),Scope*DeviceDpi/96),start=ruler+scope;
   if(line!=null&&Height>start){
    g.InterpolationMode=InterpolationMode.NearestNeighbor;
@@ -406,8 +423,8 @@ sealed class Spectrum : Control {
    if(badge.Height>Height-2*ruler)return;
    ConsoleWindow.Rounded(g,badge,Color.FromArgb(15,29,45),6);
    const TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;
-   TextRenderer.DrawText(g,AudioOnly?"AUDIO CONNECTED  /  NO WATERFALL":"NO RECEIVER CONNECTED",badgeFont,new Rectangle(badge.X+8,badge.Y+6,badge.Width-16,badge.Height/2),ConsoleWindow.MeterBlue,flags);
-   TextRenderer.DrawText(g,AudioOnly?"Keep listening or switch receivers for spectrum.":"Select a receiver in the library or connect above.",detailFont,new Rectangle(badge.X+8,cy+4,badge.Width-16,badge.Height/2-8),ConsoleWindow.Dim,flags);
+   TextRenderer.DrawText(g,"NO RECEIVER CONNECTED",badgeFont,new Rectangle(badge.X+8,badge.Y+6,badge.Width-16,badge.Height/2),ConsoleWindow.MeterBlue,flags);
+   TextRenderer.DrawText(g,"Select a receiver in the library or connect above.",detailFont,new Rectangle(badge.X+8,cy+4,badge.Width-16,badge.Height/2-8),ConsoleWindow.Dim,flags);
    return;
   }
   float c=(float)((Carrier-Center)/Math.Max(1,Span)+.5)*Width;
@@ -446,6 +463,6 @@ sealed class Spectrum : Control {
   int top=start+rowOffset*h/H,bottom=start+(rowOffset+rowCount)*h/H;
   if(bottom>top)g.DrawImage(image,new Rectangle(0,top,Width,bottom-top),new Rectangle(0,sourceRow,W,rowCount),GraphicsUnit.Pixel);
  }
- protected override void Dispose(bool disposing){if(disposing)image.Dispose();base.Dispose(disposing);}
+ protected override void Dispose(bool disposing){if(disposing){beaconClock.Dispose();image.Dispose();}base.Dispose(disposing);}
 }
 

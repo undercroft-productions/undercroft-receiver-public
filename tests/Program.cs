@@ -18,6 +18,13 @@ if(args is ["--ubersdr-live", var receiverAddress]){
  return;
 }
 
+var activity=new AudioActivity();
+if(activity.Read(0)!=0)throw new InvalidOperationException("Initial audio activity must be quiet.");
+activity.Observe(new byte[]{0,64},1000);
+if(activity.Read(1000)!=1||activity.Read(1241)!=0)throw new InvalidOperationException("Audio activity must react and expire.");
+activity.Observe(new byte[]{0,0},1250);
+if(activity.Read(1250)!=0)throw new InvalidOperationException("Digital silence must not pulse.");
+Console.WriteLine("PASS: Audio activity detects PCM level, silence and stale frames.");
 PresetChecks.VerifyPresetCatalog();
 LocalWeatherChecks.Verify();
 BackupPackageChecks.Verify();

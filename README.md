@@ -44,6 +44,8 @@ If the Desktop Runtime is present and the launcher still reports a startup error
 
 ## Features
 
+On audio-only receivers, a blue antenna pulses with the incoming audio in place of the waterfall.
+
 | At the desk | What it does |
 | --- | --- |
 | **Tune** | Live spectrum and waterfall where the server provides them, an animated RF meter, A/B tuning, mode and bandwidth control, and zoom. |

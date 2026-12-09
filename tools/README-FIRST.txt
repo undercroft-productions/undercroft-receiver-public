@@ -1,4 +1,4 @@
-UNDERCROFT RECEIVER 1.1 | WINDOWS x64
+UNDERCROFT RECEIVER 1.2 | WINDOWS x64
 
 1. Install Microsoft .NET 10 Desktop Runtime (x64) if needed:
    https://dotnet.microsoft.com/download/dotnet/10.0
