@@ -12,7 +12,7 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 ## Windows download
 
 > [!IMPORTANT]
-> **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. The plain .NET Runtime is not enough. The Undercroft ZIP does not include the runtime.
+> **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
 The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.0.0) provides the x64 ZIP and its SHA-256 checksum. It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
@@ -26,7 +26,13 @@ The [v1.0.0 release](https://github.com/undercroft-productions/undercroft-receiv
 
 ## If the app won’t open
 
-Run `dotnet --list-runtimes` in PowerShell. Look for `Microsoft.WindowsDesktop.App 10.0.x`, with `x` being the installed patch number. If it’s missing, install the Desktop Runtime above, then reopen the same EXE. You don’t need to download Undercroft again.
+Run the **x64** host explicitly in PowerShell:
+
+```powershell
+& "$env:ProgramFiles\dotnet\dotnet.exe" --list-runtimes
+```
+
+Look for `Microsoft.WindowsDesktop.App 10.0.x` under `C:\Program Files\dotnet`. If the launch error lists .NET 10 under **other architectures → x86**, or the runtime is only under `C:\Program Files (x86)\dotnet`, install the **Windows x64 Desktop Runtime** above. Both versions can be installed together. Then reopen the same Undercroft EXE; no need to download it again.
 
 If the Desktop Runtime is present and the launcher still reports a startup error, open PowerShell in the extracted folder and run the app directly to see the error:
 
