@@ -1,4 +1,4 @@
-UNDERCROFT RECEIVER — MAC BETA 1
+UNDERCROFT RECEIVER — MAC BETA 2
 Apple Silicon only • macOS Golden Gate 27
 
 1. Extract the entire ZIP with Archive Utility, then move Undercroft Receiver.app
@@ -13,7 +13,7 @@ Apple Silicon only • macOS Golden Gate 27
 4. Please report the chip, macOS version, receiver, frequency/mode, and what
    happened. If it didn't launch, quote or screenshot the exact alert.
 
-BETA TEST BUILD
+PRIVATE BETA TEST BUILD
 The package was cross-built, so the first real Mac launch and Core Audio test
 are still outstanding. It is not Developer ID signed or notarized; macOS may
 block the first launch. If the system offers a per-app “Open Anyway” option,
