@@ -1,10 +1,10 @@
-# Undercroft Receiver for Mac — Beta 1
+# Undercroft Receiver for Mac — Beta 2
 
-This is an Apple Silicon listening build for macOS Golden Gate 27, not a replacement for the Windows 1.3 release. It uses the shared Undercroft C# receiver protocol code, an Avalonia faceplate, and Core Audio playback.
+This is an Apple Silicon listening build for macOS 27 or later, not a replacement for the stable Windows release. It uses the shared Undercroft C# receiver protocol code, an Avalonia faceplate, and Core Audio playback.
 
 ## Download and install
 
-1. [Download the Apple Silicon beta ZIP](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0-mac.beta.1) from the release assets.
+1. [Download the Apple Silicon beta ZIP](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.3.0-mac.beta.2) from the release assets.
 2. Extract the ZIP. Open **Undercroft Receiver.app** from the extracted folder, or move it to **Applications**. No .NET installation is needed. Intel Macs aren't supported.
 3. This beta is not Developer ID signed or notarized. If macOS blocks it, verify the ZIP against the attached SHA-256 asset first. For a file you expected and verified, see Apple's [per-app opening instructions](https://support.apple.com/en-us/102445). Don't disable Gatekeeper.
 
