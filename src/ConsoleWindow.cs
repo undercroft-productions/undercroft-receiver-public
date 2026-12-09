@@ -31,8 +31,8 @@ sealed partial class ConsoleWindow : Form {
  internal static readonly Color Ink=Color.FromArgb(9,11,12), PanelInk=Color.FromArgb(16,20,23),
    Brass=Color.FromArgb(232,190,128), Paper=Color.FromArgb(232,240,239), Dim=Color.FromArgb(162,178,183),
    Rule=Color.FromArgb(65,77,83), Red=Color.FromArgb(248,152,119);
- static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Undercroft Receiver");
- static readonly string Tapes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Undercroft Receiver","Airchecks");
+ static readonly string Data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Undercroft Receiver Preview");
+ static readonly string Tapes=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Undercroft Receiver Preview","Airchecks");
  static readonly string PrefFile=Path.Combine(Data,"console.json");
  const string ManualReceiver="Enter receiver URL…";
  static readonly string[] Addresses={"http://sdr.hfunderground.com:8077","http://sdr.hfunderground.com:8075"};
@@ -57,7 +57,7 @@ sealed partial class ConsoleWindow : Form {
   var p=Read();
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
-  Text="Undercroft Receiver 1.0"; BackColor=Ink; ForeColor=Paper;
+  Text="Undercroft Receiver 1.1 Preview"; BackColor=Ink; ForeColor=Paper;
   Font=new Font("Segoe UI",10.5f); MinimumSize=new Size(1130,685); Size=new Size(1500,900);
   StartPosition=FormStartPosition.CenterScreen; KeyPreview=true; AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   var go=ButtonFor("Tune");
@@ -66,7 +66,7 @@ sealed partial class ConsoleWindow : Form {
   custom.Text=p.Receiver;custom.Visible=selectedRoute is null;RefreshQuickReceivers();
   mode.SelectedItem=p.Mode; if(mode.SelectedIndex<0) mode.SelectedIndex=0;
   activeMode=(string)mode.SelectedItem!;
-  tuned=Math.Clamp(p.Khz,10,p.Route?.Protocol=="OpenWebRX"?6_000_000:30000); dial.Text=Format(tuned); volume.Value=Math.Clamp(p.Volume,0,100);
+  tuned=p.Khz;NormalizeReceiverDial(); dial.Text=Format(tuned); volume.Value=Math.Clamp(p.Volume,0,100);
   FavoritesRefresh(); Recenter(); PaintState("Ready. Choose a receiver and connect.");
   link.Click+=(_,_)=>connectionAction=StartOrStopReceiver();
   receiver.SelectionChangeCommitted+=(_,_)=>{
@@ -74,6 +74,7 @@ sealed partial class ConsoleWindow : Form {
    if(choice is not null&&!RxKey(before).Equals(RxKey(choice),StringComparison.OrdinalIgnoreCase))previousReceiver=before;
    selectedRoute=choice;
    if(choice is not null)custom.Text=choice.Address;
+   NormalizeReceiverDial();Recenter();
    PaintState(choice is null?"Enter a receiver URL.":"Selected "+choice.Name);
    Persist();
   };
@@ -81,7 +82,7 @@ sealed partial class ConsoleWindow : Form {
   custom.KeyDown+=async (_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(radio is null)await Toggle();}};
   dial.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;ReadDial();}};
   go.Click+=(_,_)=>ReadDial();
-  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();activeMode=(string)mode.SelectedItem!;radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
+  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();var selected=ReceiverCapabilities.Mode(Protocol,(string)mode.SelectedItem!);if(!Equals(mode.SelectedItem,selected)){mode.SelectedItem=selected;return;}activeMode=selected;radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
   favorites.SelectionChangeCommitted+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i>=0){var preset=presets[i];ApplyDial(new(preset.Khz,preset.Mode));}};
   save.Click+=(_,_)=>AddFavorite();
   remove.Click+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i<0)return;presets.RemoveAt(i);FavoritesRefresh();Persist();};
@@ -116,6 +117,7 @@ sealed partial class ConsoleWindow : Form {
    VerifyInstrument(Within);
    if(dial.Height<MeasureUiText(dial,dial.Font))throw new InvalidOperationException($"Dial text does not fit: {dial.Height}px available, {MeasureUiText(dial,dial.Font)}px text at {DeviceDpi} DPI.");
    for(int i=0;i<4;i++)side.SelectedIndex=i;
+   side.SelectedIndex=2;Within(clearest,"On Air Find clearest");
    side.SelectedIndex=0;
    if(side.ClientSize.Width<Px(324))throw new InvalidOperationException($"Library too narrow: {side.ClientSize.Width}.");
    foreach(var list in new[]{receiverList,memoryList,scheduleList,logList})
@@ -166,8 +168,14 @@ sealed partial class ConsoleWindow : Form {
   if(c is ComboBox||c is TrackBar)c.HandleCreated+=(_,_)=>UseDarkChrome(c);
  }
  string Address=>selectedRoute?.Address??custom.Text.Trim();
- int Bandwidth=>activeMode switch{"AM"=>bandwidth.SelectedIndex switch{1=>4800,2=>10000,_=>8000},"NFM"=>bandwidth.SelectedIndex switch{1=>5000,2=>12000,_=>8500},"CW"=>bandwidth.SelectedIndex switch{1=>300,2=>900,_=>500},_=>bandwidth.SelectedIndex switch{1=>1900,2=>3300,_=>2700}};
- double Span=>radio?.IsWeb==true&&radio.ProfileSpan>0?Math.Min(30_000_000.0/(1<<zoom),radio.ProfileSpan):30_000_000.0/(1<<zoom);
+ int Bandwidth=>activeMode switch{"AM"=>bandwidth.SelectedIndex switch{1=>4800,2=>10000,_=>8000},"WFM"=>150_000,"NFM"=>bandwidth.SelectedIndex switch{1=>5000,2=>12000,_=>8500},"CW"=>bandwidth.SelectedIndex switch{1=>300,2=>900,_=>500},_=>bandwidth.SelectedIndex switch{1=>1900,2=>3300,_=>2700}};
+ double Span {
+  get {
+   if(Protocol=="FM-DX")return 1_000_000;
+   double span=30_000_000.0/(1<<zoom),limit=radio?.IsWeb==true?radio.ProfileSpan:radio?.PreviewSpan??0;
+   return limit>0?Math.Min(span,limit):span;
+  }
+ }
  void UpdatePassband(){
   spectrum.Limits=activeMode switch{"USB"=>(300,Bandwidth),"LSB"=>(-Bandwidth,-300),_=>(-Bandwidth/2,Bandwidth/2)};
   spectrum.Invalidate();
@@ -178,15 +186,15 @@ sealed partial class ConsoleWindow : Form {
   if(inMhz||raw.EndsWith("kHz",StringComparison.OrdinalIgnoreCase))raw=raw[..^3].Trim();
   if(!double.TryParse(raw,NumberStyles.AllowDecimalPoint|NumberStyles.AllowThousands,CultureInfo.InvariantCulture,out var value)||value<=0){PaintState("Enter a frequency, e.g. 15770 kHz or 15.770 MHz.");return;}
   if(inMhz||(!dial.Text.Trim().EndsWith("kHz",StringComparison.OrdinalIgnoreCase)&&value<30&&raw.Contains('.')))value*=1000;
-  double max=Protocol=="OpenWebRX"?6_000_000:30_000;
-  if(!double.IsFinite(value)||value<10||value>max){PaintState($"Frequency must be between 10 and {max:N0} kHz.");return;}
+  if(!ReceiverCapabilities.Accepts(Protocol,value)){PaintState(ReceiverRangeHelp());return;}
   Tune(value,true);
  }
- void Nudge(int sign)=>Tune(tuned+sign*(activeMode=="AM"?1:0.1),false);
+ void Nudge(int sign)=>Tune(tuned+sign*(activeMode=="WFM"?100:activeMode=="AM"?1:0.1),false);
  void Zoom(int delta){zoom=Math.Clamp(zoom+delta,6,13);Recenter();}
  void Tune(double kHz,bool center,bool fromScan=false){
   if(busy)return;
   if(radio?.IsRecording==true){PaintState("Stop recording before tuning.");dial.Text=Format(tuned);return;}
+  if(!ReceiverCapabilities.Accepts(Protocol,kHz)){dial.Text=Format(tuned);PaintState(ReceiverRangeHelp());return;}
   var old=new QuickDial(tuned,activeMode);
   if(!fromScan)StopScan();
   if(radio?.IsWeb==true&&radio.ProfileSpan>0&&Math.Abs(kHz*1000-radio.ProfileCenter)>radio.ProfileSpan/2){
@@ -194,7 +202,7 @@ sealed partial class ConsoleWindow : Form {
   }
   if(Math.Abs(tuned-kHz)>.001)imageDecoder?.SourceChanged("Frequency changed");
   ResetOnAirSignal();
-  tuned=Math.Clamp(Math.Round(kHz,3),10,Protocol=="OpenWebRX"?6_000_000:30_000);dial.Text=Format(tuned);radio?.SetFrequency(tuned*1000);
+  tuned=Math.Round(kHz,3);dial.Text=Format(tuned);radio?.SetFrequency(tuned*1000);
   if(center||Math.Abs(tuned*1000-spectrum.Center)>Span*.43)Recenter();
   spectrum.Carrier=tuned*1000;UpdatePassband();spectrum.Invalidate();if(!fromScan){if(old.Khz!=tuned)lastDial=old;Remember(new(tuned,activeMode));Persist();}
  }
@@ -203,7 +211,7 @@ sealed partial class ConsoleWindow : Form {
   double half=Span/2;
   var center=radio?.IsWeb==true&&radio.ProfileSpan>0
    ?Math.Clamp(tuned*1000,radio.ProfileCenter-radio.ProfileSpan/2+half,radio.ProfileCenter+radio.ProfileSpan/2-half)
-   :Math.Clamp(tuned*1000,half,30_000_000-half);
+   :Math.Clamp(tuned*1000,half,ReceiverCapabilities.Range(Protocol).Max*1000-half);
   spectrum.SetView(center,Span,tuned*1000);
   UpdatePassband();radio?.SetWaterfallView(zoom,spectrum.Center,Span);
   monitorDeck.Invalidate();
@@ -231,21 +239,37 @@ sealed partial class ConsoleWindow : Form {
   custom.Visible=receiver.Enabled&&selectedRoute is null;
   rec.Enabled=!busy&&radio?.IsConnected==true;dial.Enabled=!busy;tuningWheel.Enabled=!busy&&capture is null;
   rec.Text=capture is null?"● Record WAV":"■ Stop & save";rec.ForeColor=capture is null?Paper:Red;
-  mode.Enabled=favorites.Enabled=bandwidth.Enabled=profile.Enabled=!busy&&capture is null;
+  favorites.Enabled=profile.Enabled=!busy&&capture is null;
+  mode.Enabled=bandwidth.Enabled=!busy&&capture is null&&Protocol!="FM-DX";
+ }
+ string ReceiverRangeHelp(){
+  var (min,max)=ReceiverCapabilities.Range(Protocol);
+  return Protocol=="KiwiSDR"?"Choose an OpenWebRX or SDRconnect receiver with matching coverage, or enter 10–30,000 kHz.":$"{Protocol} accepts {min:N0}–{max:N0} kHz.";
+ }
+ void NormalizeReceiverDial(){
+  if(!ReceiverCapabilities.Accepts(Protocol,tuned))tuned=Protocol=="FM-DX"?88_100:15_770;
+  activeMode=ReceiverCapabilities.Mode(Protocol,activeMode);
+  mode.SelectedItem=activeMode;
+  dial.Text=Format(tuned);
  }
  async Task Toggle(){
   if(busy||closing)return;
   if(radio is not null){await Disconnect();return;}
   var host=Address;
-  if(!Uri.TryCreate(host.Contains("://")?host:"http://"+host,UriKind.Absolute,out var uri)||
-    (uri.Scheme!="http"&&uri.Scheme!="https")||string.IsNullOrEmpty(uri.Host)||uri.UserInfo.Length>0){
-     status.Text="Enter a KiwiSDR address like http://host:8073.";custom.Focus();return;
+  if(!ReceiverCapabilities.TryAddress(Protocol,host,out var uri)){
+   status.Text=Protocol=="SDRconnect"?"Enter a WebSocket address such as ws://127.0.0.1:5454.":"Enter the receiver’s HTTP or HTTPS address.";custom.Focus();return;
   }
-  if(Protocol!="OpenWebRX"&&tuned>30_000){tuned=15770;activeMode="AM";mode.SelectedItem="AM";dial.Text=Format(tuned);}
-  fault=null;busy=true;var client=new RadioSession(Protocol=="OpenWebRX",playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
+  NormalizeReceiverDial();
+  fault=null;busy=true;var client=new RadioSession(Protocol,playbackEnabled:!UiSmoke);radio=client;profile.Visible=false;rxProfiles=Array.Empty<(string,string)>();
   PaintState("Connecting to "+uri.Authority+"…");
-  client.DemodulatedAudio+=pcm=>{if(ReferenceEquals(Volatile.Read(ref radio),client))Volatile.Read(ref imageDecoder)?.Receive(pcm);};
+  client.DemodulatedAudio+=pcm=>{if(client.SampleRate==Undercroft.Images.AudioTones.Rate&&ReferenceEquals(Volatile.Read(ref radio),client))Volatile.Read(ref imageDecoder)?.Receive(pcm);};
   ObserveRfMeter(client);
+  string? receiverInfo=null;
+  client.ReceiverInfo+=info=>Post(()=>{
+   if(radio!=client)return;
+   receiverInfo=info;
+   if(!busy&&fault is null&&capture is null)PaintState(info);
+  });
   client.Profiles+=v=>Post(()=>{
    if(radio!=client)return;profileBusy=true;rxProfiles=v;
    profile.Items.Clear();profile.Items.AddRange(v.Select(x=>x.Name).Cast<object>().ToArray());
@@ -256,7 +280,8 @@ sealed partial class ConsoleWindow : Form {
    if(radio!=client||width<=0)return;
    tuned=frequency/1000;dial.Text=Format(tuned);Recenter();Persist();
   });
-  client.WaterfallLine+=(_,line)=>Post(()=>{if(radio==client){if(spectrum.AudioOnly){spectrum.AudioOnly=false;PaintState("Spectrum restored · "+StationText);}spectrum.Push(line);ObserveOnAirWaterfall(client,line);}});
+  bool previewHasSpectrum=false;
+  client.WaterfallLine+=(_,line)=>Post(()=>{if(radio==client){previewHasSpectrum=true;if(spectrum.AudioOnly){spectrum.AudioOnly=false;PaintState("Spectrum restored · "+StationText);}spectrum.Push(line);ObserveOnAirWaterfall(client,line);}});
   client.WaterfallUnavailable+=(_,message)=>Post(()=>{if(radio==client){spectrum.Clear();spectrum.AudioOnly=true;spectrum.Invalidate();PaintState(message);}});
   client.ConnectionProgress+=(_,progress)=>Post(()=>{if(busy&&radio==client)status.Text=progress.Stage;});
   client.Error+=(_,error)=>Post(()=>{if(radio!=client)return;fault=error;ObserveOnAirFault(client,error);PaintState(error);});
@@ -267,11 +292,11 @@ sealed partial class ConsoleWindow : Form {
   try {
    await client.ConnectAsync(uri.ToString(),tuned*1000,activeMode,Bandwidth);
    if(!ReferenceEquals(radio,client)||!client.IsConnected)throw new IOException(fault??"Receiver disconnected before audio could start.");
-   Recenter();client.SetVolume(volume.Value/100f);client.PlayAudio();
+   spectrum.AudioOnly=client.IsPreview&&!previewHasSpectrum;Recenter();client.SetVolume(volume.Value/100f);client.PlayAudio();
    TrackReceiver(CurrentReceiver());PaintState("Listening to "+uri.Authority);
   }catch(Exception ex){
-   fault=ex.Message;if(ReferenceEquals(radio,client))radio=null;try{await client.DisposeAsync();}catch{}
-  }finally{busy=false;PaintState(fault??"Listening to "+uri.Authority);if(closing){await Disconnect();allowClose=true;Close();}}
+   fault=ex.Message;if(ReferenceEquals(radio,client))radio=null;spectrum.AudioOnly=false;spectrum.Clear();try{await client.DisposeAsync();}catch{}
+  }finally{busy=false;PaintState(fault??receiverInfo??"Listening to "+uri.Authority);if(closing){await Disconnect();allowClose=true;Close();}}
  }
  async Task Disconnect(){
   StopScan();profile.Visible=false;meter.Text="RX  — dBm";var client=radio;if(client is null)return;

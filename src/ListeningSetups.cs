@@ -3,10 +3,9 @@ using System.Text.Json;
 internal sealed record ListeningSetup(string Name,ReceiverEntry Receiver,double Khz,string Mode,int Width,string? ProfileId=null){
  public bool IsValid(){
   if(string.IsNullOrWhiteSpace(Name)||Name.Length>60||Receiver is null||
-     Receiver.Protocol is not ("KiwiSDR" or "OpenWebRX")||Receiver.Address is null||
-     !Discovery.Validate(Receiver.Address,out _)||!double.IsFinite(Khz)||
-     Khz<10||Khz>(Receiver.Protocol=="KiwiSDR"?30_000:6_000_000)||
-     Mode is not ("AM" or "USB" or "LSB" or "CW" or "NFM")||Width is <0 or >2)return false;
+     (Receiver.Protocol is not ("KiwiSDR" or "OpenWebRX")&&!ReceiverCapabilities.IsPreview(Receiver.Protocol))||Receiver.Address is null||
+     !ReceiverCapabilities.TryAddress(Receiver.Protocol,Receiver.Address,out _)||!ReceiverCapabilities.Accepts(Receiver.Protocol,Khz)||
+     Mode is not ("AM" or "USB" or "LSB" or "CW" or "NFM" or "WFM")||ReceiverCapabilities.Mode(Receiver.Protocol,Mode)!=Mode||Width is <0 or >2)return false;
   return ProfileId is null||Receiver.Protocol=="OpenWebRX"&&(ProfileId.Length<=260&&!ProfileId.Any(char.IsControl));
  }
  public override string ToString()=>Name;
@@ -89,7 +88,7 @@ partial class ConsoleWindow {
    string? profileId=radio?.IsWeb==true?radio.ActiveProfileId:null;
    var current=new ListeningSetup(label,route,tuned,activeMode,bandwidth.SelectedIndex,
     IsKnownProfileId(profileId)?profileId:null);
-   if(!current.IsValid()){hint.Text="Choose a KiwiSDR or OpenWebRX receiver before saving.";return;}
+   if(!current.IsValid()){hint.Text="Choose a native receiver and a compatible frequency before saving.";return;}
    var copy=presets.ToList();int index=copy.FindIndex(x=>x.Name.Equals(label,StringComparison.OrdinalIgnoreCase));
    if(index<0&&copy.Count>=80){hint.Text="You can save up to 80 listening setups.";return;}
    if(index>=0){

@@ -6,7 +6,7 @@ partial class ConsoleWindow {
  Broadcast? onAirAttempt;
  ReceiverEntry? onAirAttemptReceiver;
  RadioSession? onAirEvidenceSession;
- string? onAirFailure;
+ string? onAirFailure,onAirCompared;
  bool onAirConnecting;
  int onAirSignalHits;
  long onAirAfter,onAirSampleAt,onAirSignalAt;
@@ -40,6 +40,7 @@ partial class ConsoleWindow {
   var pick=b is null?null:Suggest(b);
   var alternate=b is null?null:AlternateFor(b,pick);
   hearHere.Enabled=b is not null;
+  clearest.Enabled=b is not null&&!probingClear;
   recommendedListen.Enabled=pick is not null;
   alternateListen.Enabled=alternate is not null;
   string mode=b is null?"":ReceiverSuggestions.Mode(b);
@@ -67,6 +68,8 @@ partial class ConsoleWindow {
  }
  void RefreshOnAirEvidence(){
   var b=SelectedBroadcast;
+  if(probingClear&&!Equals(b,onAirAttempt))return;
+  if(b is not null&&Equals(lastComparisonStation,b)&&comparisonNote is not null){SetOnAirEvidence(comparisonNote);return;}
   if(b is null){SetOnAirEvidence("");return;}
   string scheduled=b.IsOn(DateTimeOffset.UtcNow)?"Scheduled now":"Not scheduled now";
   if(!Equals(b,onAirAttempt)){
@@ -75,13 +78,14 @@ partial class ConsoleWindow {
   if(onAirConnecting){SetOnAirEvidence(scheduled+" · opening "+ShortReceiverName(onAirAttemptReceiver!));return;}
   if(onAirFailure is { } failure){SetOnAirEvidence(failure);return;}
   if(!MatchesOnAirDial(b)){SetOnAirEvidence(scheduled+" · reception unchecked");return;}
+  if(onAirCompared is not null){SetOnAirEvidence(onAirCompared);return;}
   var label=onAirSignalAt!=0&&Environment.TickCount64-onAirSignalAt<=3500?"Signal detected · station unverified":"Tuned · no signal confirmed";
   SetOnAirEvidence(label);
  }
  bool MatchesOnAirDial(Broadcast b)=>onAirEvidenceSession is {IsConnected:true} r&&ReferenceEquals(r,radio)&&
   !busy&&!scanning&&Math.Abs(b.Khz-tuned)<.001&&ReceiverSuggestions.Mode(b)==activeMode;
  void ResetOnAirSignal(){
-  onAirSignalHits=0;onAirSampleAt=0;onAirSignalAt=0;
+  onAirSignalHits=0;onAirSampleAt=0;onAirSignalAt=0;onAirCompared=null;
   onAirAfter=Environment.TickCount64+1200;
  }
  void ObserveOnAirWaterfall(RadioSession client,byte[] bins){
@@ -193,7 +197,9 @@ partial class ConsoleWindow {
   if(busy||closing||onAirConnecting){SetOnAirEvidence("The receiver is changing. Try again when it is ready.");return;}
   if(capture is not null){SetOnAirEvidence("Stop recording before changing frequency.");return;}
   if(rx.Protocol=="WebSDR"){SetOnAirEvidence("Browser-only receiver. Pick a KiwiSDR or OpenWebRX to tune here.");return;}
+  if(!ReceiverCapabilities.Accepts(rx.Protocol,b.Khz)){SetOnAirEvidence("This receiver does not cover the selected frequency.");return;}
   var mode=ReceiverSuggestions.Mode(b);
+  comparisonNote=null;
   onAirAttempt=b;onAirAttemptReceiver=rx;onAirEvidenceSession=null;onAirFailure=null;
   onAirConnecting=true;ResetOnAirSignal();
   RefreshOnAirEvidence();

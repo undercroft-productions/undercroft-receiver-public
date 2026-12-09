@@ -34,7 +34,7 @@ jobs:
           $env:UNDERCROFT_SMOKE_LOG = Join-Path $env:RUNNER_TEMP undercroft-smoke.log
           $env:UNDERCROFT_UI_PREVIEW = Join-Path $env:RUNNER_TEMP undercroft-ui.png
           $env:UNDERCROFT_FIXTURE_ADDRESS = Join-Path $env:RUNNER_TEMP undercroft-fixture.txt
-          $cacheRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Undercroft Receiver'
+          $cacheRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Undercroft Receiver Preview'
           New-Item -ItemType Directory -Path $cacheRoot -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $cacheRoot 'directory.cache') -Value '<html>temporary error</html>' -Encoding utf8
           $fixture = Start-Process dotnet -ArgumentList @('tests/bin/Release/net10.0/ReceiverSmoke.dll', '--serve-ui-fixture') -PassThru

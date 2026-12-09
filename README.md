@@ -1,5 +1,7 @@
 # Undercroft Receiver
 
+> **1.1 preview branch.** Adds UberSDR, My Shack via SDRconnect, and FM-DX. See [setup and test steps](docs/RECEIVER-PREVIEW.md). The public 1.0 release is unchanged.
+
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
 **A shortwave listening desk for Windows. No antenna or radio hardware required.**

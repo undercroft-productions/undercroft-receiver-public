@@ -50,7 +50,7 @@ partial class ConsoleWindow {
   receiver.Format+=(_,e)=>{if(e.ListItem is ReceiverEntry rx)e.Value=ShortReceiverName(rx);};
   Style(custom,220,"Receiver URL");custom.Text=Addresses[0];custom.Font=SmallUi;custom.BorderStyle=BorderStyle.FixedSingle;
   custom.TextChanged+=(_,_)=>details.SetToolTip(custom,custom.Text);
-  Style(mode,83,"Demodulation mode");mode.Items.AddRange(new object[]{"AM","USB","LSB","CW","NFM"});
+  Style(mode,83,"Demodulation mode");mode.Items.AddRange(new object[]{"AM","USB","LSB","CW","NFM","WFM"});
   Style(favorites,230,"Frequency favorites");
   Style(dial,220,"Frequency in kHz");dial.ForeColor=Active;dial.BackColor=DialWell;
   dial.BorderStyle=BorderStyle.None;dial.Multiline=false;dial.AutoSize=false;dial.Font=DialMono;

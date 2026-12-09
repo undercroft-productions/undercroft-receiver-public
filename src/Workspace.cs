@@ -45,13 +45,13 @@ partial class ConsoleWindow {
   var memories=InitMemories();recentReceivers.AddRange(ReadList<ReceiverEntry>(Paths("recent-receivers.json")).Take(20));
   Style(findRx,100,"Search receivers");findRx.PlaceholderText="City, station, country…"; findRx.Dock=DockStyle.Fill;
   Style(findStation,100,"Search shortwave schedule");findStation.PlaceholderText="Callsign, language, kHz…";findStation.Dock=DockStyle.Fill;
-  Style(protocolFilter,118,"Filter receiver types");protocolFilter.Items.AddRange(new object[]{"All types","KiwiSDR","OpenWebRX","WebSDR"});protocolFilter.SelectedIndex=0;
+  Style(protocolFilter,118,"Filter receiver types");protocolFilter.Items.AddRange(new object[]{"All types","KiwiSDR","OpenWebRX","WebSDR","UberSDR","SDRconnect","FM-DX"});protocolFilter.SelectedIndex=0;
   foreach(var list in new[]{receiverList,scheduleList,logList}){
    list.BackColor=PanelInk;list.ForeColor=Paper;list.Dock=DockStyle.Fill;list.BorderStyle=BorderStyle.FixedSingle;list.IntegralHeight=false;list.Font=new Font("Segoe UI",9);
    list.HorizontalScrollbar=true;
   }
   Style(rxScope,98,"Receiver list");rxScope.Items.AddRange(new object[]{"Starter","All","Favorites","Recent"});rxScope.SelectedItem=hasDirectory?"All":"Starter";rxScope.SelectedIndexChanged+=(_,_)=>RenderReceivers();
-  var receiverButtons=SideRow(ButtonFor("Listen",async()=>await OpenSelected()),ButtonFor("Refresh",async()=>await LoadDirectory()),ButtonFor("Add…",async()=>await AddReceiver()),ButtonFor("Map",async()=>await ShowMap()));
+  var receiverButtons=SideRow(ButtonFor("Listen",async()=>await OpenSelected()),ButtonFor("Refresh",async()=>await Task.WhenAll(LoadDirectory(),DownloadPreviewDirectory())),ButtonFor("Add…",async()=>await AddReceiver()),ButtonFor("Map",async()=>await ShowMap()));
   var receiverFilters=SideRow(rxScope,protocolFilter);
   var rxPage=Page("Receivers",new[]{42,43,43,28,-1,46},findRx,receiverFilters,SideRow(nearby,ButtonFor("★ Favorite",PinReceiver)),lookupStatus,receiverList,receiverButtons);
   findRx.TextChanged+=(_,_)=>RenderReceivers();
@@ -68,7 +68,8 @@ partial class ConsoleWindow {
   alternateListen.Click+=async(_,_)=>await ListenRecommended(true);
   hearHere.Click+=(_,_)=>onAirAction=ListenHere();
   var stationButtons=SideRow(hearHere,recommendedListen,alternateListen);
-  var scheduleTools=SideRow(ButtonFor("Update",async()=>await Task.WhenAll(LoadSchedule(),LoadHfcc(),LoadWrmiPrograms(),LoadWbcqPrograms())),ButtonFor("Import",ImportSchedule));
+  clearest.Click+=async(_,_)=>await FindClearestAsync();
+  var scheduleTools=SideRow(ButtonFor("Update",async()=>await Task.WhenAll(LoadSchedule(),LoadHfcc(),LoadWrmiPrograms(),LoadWbcqPrograms())),ButtonFor("Import",ImportSchedule),clearest);
   var schedulePage=Page("On Air",new[]{42,43,43,28,-1,22,31,46},findStation,stationFilters,scheduleTools,scheduleStatus,scheduleList,recommendationHint,onAirActionStatus,stationButtons);
   scheduleList.SelectedIndexChanged+=(_,_)=>ShowRecommendation();
   findStation.TextChanged+=(_,_)=>RenderSchedule();
@@ -113,9 +114,9 @@ partial class ConsoleWindow {
    if(elements[i] is ListBox){elements[i].Margin=new Padding(0,1,0,7);}
    if(elements[i] is Label caption){
     caption.UseMnemonic=false;
-    caption.TextAlign=(caption==recommendationHint||caption==memoryHint)?ContentAlignment.TopLeft:ContentAlignment.MiddleLeft;
+    caption.TextAlign=(caption==recommendationHint||caption==memoryHint||caption==onAirActionStatus)?ContentAlignment.TopLeft:ContentAlignment.MiddleLeft;
     caption.AutoSize=false;caption.Margin=Padding.Empty;
-    if(caption==recommendationHint||caption==memoryHint)caption.AutoEllipsis=false;
+    if(caption==recommendationHint||caption==memoryHint||caption==onAirActionStatus)caption.AutoEllipsis=false;
    }
    table.Controls.Add(elements[i],0,i);
   }
@@ -129,7 +130,7 @@ partial class ConsoleWindow {
      if(rows[i]<0)continue;
      var c=elements[i];int h=Px(rows[i]);
      if(c is Label caption){
-      bool wrap=caption==recommendationHint||caption==memoryHint;
+      bool wrap=caption==recommendationHint||caption==memoryHint||caption==onAirActionStatus;
       int width=Math.Max(1,table.ClientSize.Width-pad.Horizontal-Px(3));
       using var g=caption.CreateGraphics();
       var flags=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|
@@ -153,15 +154,16 @@ partial class ConsoleWindow {
  void RenderReceivers(){
   string filter=protocolFilter.SelectedItem?.ToString()??"All types";
   var scope=rxScope.SelectedItem?.ToString()??"Starter";
-  var all=localReceivers.Concat(directory);
+  var all=localReceivers.Concat(directory).Concat(additionalDirectory).Append(MyShack);
   var source=scope switch{"Favorites"=>all.Where(IsPinned),"Recent"=>recentReceivers,
-   "Starter"=>localReceivers.Concat(Catalog.Featured),_=>all};
+   "Starter"=>localReceivers.Concat(Catalog.Featured).Append(MyShack),_=>all};
   var rows=source.DistinctBy(x=>x.Address.TrimEnd('/'),StringComparer.OrdinalIgnoreCase)
    .Where(v=>(filter=="All types"||filter==v.Protocol)&&Matches(findRx.Text,v.Name,v.Place,v.Address,v.Protocol));
   visibleReceivers=(scope=="Recent"?rows:nearby.Checked?rows.OrderBy(v=>v.Distance):rows.OrderBy(v=>v.Name)).Take(1500).ToList();
   receiverList.BeginUpdate();receiverList.Items.Clear();
   receiverList.Items.AddRange(visibleReceivers.Select(v=>(IsPinned(v)?"★ ":"")+v.Name+"   ·   "+v.Protocol+(nearby.Checked&&double.IsFinite(v.Distance)?$" · {v.Distance:0} mi":"")).Cast<object>().ToArray());receiverList.EndUpdate();
-  lookupStatus.Text=DirectoryMeta(visibleReceivers.Count);RefreshQuickReceivers();ShowRecommendation();
+  lookupStatus.Text=DirectoryMeta(visibleReceivers.Count);
+  details.SetToolTip(lookupStatus,publicRefreshSummary);RefreshQuickReceivers();ShowRecommendation();
  }
  async Task LoadDirectory(bool focusScope=true){
   if(loadingDirectory)return;loadingDirectory=true;directoryIssue=null;lookupStatus.Text=DirectoryMeta(visibleReceivers.Count);
@@ -196,20 +198,25 @@ partial class ConsoleWindow {
   if(target is not null&&radio?.IsConnected==true&&RxKey(current).Equals(RxKey(entry),StringComparison.OrdinalIgnoreCase)){ApplyDial(target);return;}
   StopScan();if(radio is not null)await Disconnect();
   selectedRoute=entry;custom.Text=entry.Address;RefreshQuickReceivers();
-  if(target is not null)ApplyDial(target);
+  if(target is null||!ApplyDial(target))NormalizeReceiverDial();
   Persist();await Toggle();
  }
  async Task AddReceiver(){
   using var f=new Form{Text="Add a receiver",ClientSize=new Size(440,198),BackColor=Ink,ForeColor=Paper,Font=Font,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false};
   var name=new TextBox{Text="My receiver"};Style(name,395,"Receiver name");name.Location=new Point(16,35);
   var address=new TextBox{PlaceholderText="http://192.168.1.20:8073"};Style(address,395,"Receiver address");address.Location=new Point(16,88);
-  var kind=new ComboBox();Style(kind,130,"Receiver protocol");kind.Items.AddRange(new object[]{"KiwiSDR","OpenWebRX","WebSDR"});kind.SelectedIndex=0;kind.Location=new Point(16,141);
+  var kind=new ComboBox();Style(kind,130,"Receiver protocol");kind.Items.AddRange(new object[]{"KiwiSDR","OpenWebRX","WebSDR","UberSDR","SDRconnect","FM-DX"});kind.SelectedIndex=0;kind.Location=new Point(16,141);
   var ok=ButtonFor("Save receiver");ok.Location=new Point(278,135);
   var msg=new Label{Text="Name",Location=new Point(16,10),AutoSize=true};
   var addrMsg=new Label{Text="Public URL or local network address",Location=new Point(16,63),AutoSize=true};
+  kind.SelectedIndexChanged+=(_,_)=>{
+   bool shack=Equals(kind.SelectedItem,"SDRconnect");
+   address.PlaceholderText=shack?"ws://127.0.0.1:5454":"https://receiver.example";
+   addrMsg.Text=shack?"SDRconnect WebSocket API address (default port 5454)":"Public URL or local network address";
+  };
   f.Controls.AddRange(new Control[]{name,address,kind,ok,msg,addrMsg});f.AcceptButton=ok;
   ReceiverEntry? entry=null;
-  ok.Click+=(_,_)=>{if(!Discovery.Validate(address.Text.Trim(),out var uri)){addrMsg.Text="Enter a valid HTTP or HTTPS address.";return;}
+  ok.Click+=(_,_)=>{if(!ReceiverCapabilities.TryAddress(kind.SelectedItem!.ToString()!,address.Text.Trim(),out var uri)){addrMsg.Text="Enter a valid receiver address.";return;}
    entry=new(name.Text.Trim().Length>0?name.Text.Trim():uri.Authority,uri.ToString(),kind.SelectedItem!.ToString()!,"Saved receiver");
    f.DialogResult=DialogResult.OK;};
   if(f.ShowDialog(this)!=DialogResult.OK||entry is null)return;

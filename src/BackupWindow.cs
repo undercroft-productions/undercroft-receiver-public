@@ -63,10 +63,10 @@ partial class ConsoleWindow {
  }
  static bool BackupError(Exception ex)=>ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException or NotSupportedException;
  static bool BackupString(string? s,int max=4096)=>s is not null&&s.Length<=max;
- static bool BackupMode(string? m)=>m is "AM" or "USB" or "LSB" or "CW" or "NFM";
- static bool BackupFrequency(double f)=>double.IsFinite(f)&&f is >=10 and <=6_000_000;
+ static bool BackupMode(string? m)=>m is "AM" or "USB" or "LSB" or "CW" or "NFM" or "WFM";
+ static bool BackupFrequency(double f)=>double.IsFinite(f)&&f is >=1 and <=6_000_000;
  static bool BackupReceiver(ReceiverEntry? r)=>r is not null&&BackupString(r.Name)&&BackupString(r.Place)&&BackupString(r.Address)&&
-  r.Protocol is ("KiwiSDR" or "OpenWebRX" or "WebSDR")&&Discovery.Validate(r.Address,out _)&&
+  (r.Protocol is ("KiwiSDR" or "OpenWebRX" or "WebSDR")||ReceiverCapabilities.IsPreview(r.Protocol))&&ReceiverCapabilities.TryAddress(r.Protocol,r.Address,out _)&&
   (r.Lat is null||r.Lat.Value is >=-90 and <=90)&&(r.Lon is null||r.Lon.Value is >=-180 and <=180);
  static byte[] NormalizeBackup(string file,byte[] bytes,IReadOnlyDictionary<string,string> waveMap,bool export){
   T Read<T>()=>JsonSerializer.Deserialize<T>(bytes) is { } item?item:throw new InvalidDataException("A receiver settings file is empty.");
@@ -75,7 +75,7 @@ partial class ConsoleWindow {
   switch(file){
    case "console.json":
     var pref=Read<Preferences>();
-    valid=BackupString(pref.Receiver)&&Discovery.Validate(pref.Receiver,out _)&&BackupMode(pref.Mode)&&BackupFrequency(pref.Khz)&&
+    valid=BackupString(pref.Receiver)&&ReceiverCapabilities.TryAddress(pref.Route?.Protocol??"KiwiSDR",pref.Receiver,out _)&&BackupMode(pref.Mode)&&BackupFrequency(pref.Khz)&&
       pref.Volume is >=0 and <=100&&(pref.Route is null||BackupReceiver(pref.Route))&&pref.Favorites is not null&&
       All(pref.Favorites,p=>p is not null&&BackupString(p.Name)&&BackupFrequency(p.Khz)&&BackupMode(p.Mode),5000);
     break;

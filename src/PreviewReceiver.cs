@@ -1,0 +1,30 @@
+interface IPreviewReceiverClient : IAsyncDisposable {
+ bool IsConnected { get; }
+ int AudioSampleRate { get; }
+ event Action<byte[]>? Audio, Spectrum;
+ event Action<double>? Level;
+ event Action<string>? Disconnected, Status;
+ Task ConnectAsync(string address,double hz,string mode,int bandwidth);
+ void Tune(double hz,string mode,int bandwidth);
+ void SetView(double centerHz,double spanHz);
+}
+static class ReceiverCapabilities {
+ public static bool IsPreview(string protocol)=>protocol is "UberSDR" or "SDRconnect" or "FM-DX";
+ public static (double Min,double Max) Range(string protocol)=>protocol switch {
+  "FM-DX"=>(87_500,108_000),
+  "SDRconnect"=>(1,2_000_000),
+  "OpenWebRX"=>(10,6_000_000),
+  _=>(10,30_000)
+ };
+ public static bool Accepts(string protocol,double khz){
+  var (min,max)=Range(protocol);
+  return double.IsFinite(khz)&&khz>=min&&khz<=max;
+ }
+ public static string Mode(string protocol,string mode)=>protocol=="FM-DX"?"WFM":mode=="WFM"&&protocol!="SDRconnect"?"AM":mode;
+ public static bool TryAddress(string protocol,string input,out Uri uri){
+  if(protocol=="SDRconnect"&&Uri.TryCreate(input,UriKind.Absolute,out var ws)&&ws.Scheme is "ws" or "wss"){
+   uri=ws;return ws.Host.Length>0&&ws.UserInfo.Length==0&&ws.Fragment.Length==0;
+  }
+  return Discovery.Validate(input,out uri);
+ }
+}

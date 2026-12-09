@@ -29,10 +29,10 @@ try {
     }
 
     $unexpected = Get-ChildItem -LiteralPath $output -Recurse -File | Where-Object {
-        $_.Name -notmatch '^(Undercroft Receiver\.(exe|dll|deps\.json|runtimeconfig\.json)|NAudio([.][a-zA-Z0-9]+)*\.dll)$'
+        $_.Name -notmatch '^(Undercroft Receiver\.(exe|dll|deps\.json|runtimeconfig\.json)|ZstdSharp\.dll|NAudio([.][a-zA-Z0-9]+)*\.dll)$'
     }
     if ($unexpected) { throw ('Review unexpected packaged files: ' + (($unexpected | ForEach-Object Name) -join ', ')) }
-    $notices = @('LICENSE','THIRD-PARTY-KIWIDX.txt','THIRD-PARTY-NAUDIO.txt','docs/THIRD-PARTY.md','docs/PRIVACY.md','tools/README-FIRST.txt')
+    $notices = @('LICENSE','THIRD-PARTY-KIWIDX.txt','THIRD-PARTY-NAUDIO.txt','THIRD-PARTY-ZSTDSHARP.txt','docs/THIRD-PARTY.md','docs/PRIVACY.md','tools/README-FIRST.txt')
     foreach ($file in $notices) { Copy-Item -LiteralPath $file -Destination $output }
     $zip = Join-Path $dist 'Undercroft-Receiver-Windows-x64.zip'
     Compress-Archive -Path (Join-Path $output '*') -DestinationPath $zip -Force

@@ -90,6 +90,15 @@ if(args.Contains("--serve-ui-fixture")){
  string sink=Environment.GetEnvironmentVariable("UNDERCROFT_FIXTURE_ADDRESS")??throw new InvalidOperationException("Missing fixture address path.");
  File.WriteAllText(sink,address);await app.WaitForShutdownAsync();return;
 }
+if(!ReceiverCapabilities.Accepts("SDRconnect",119400)||ReceiverCapabilities.Accepts("KiwiSDR",119400)||
+  !ReceiverCapabilities.Accepts("FM-DX",99500)||ReceiverCapabilities.Accepts("FM-DX",9395)||
+  ReceiverCapabilities.Mode("FM-DX","AM")!="WFM"||ReceiverCapabilities.Mode("KiwiSDR","WFM")!="AM"||
+  !ReceiverCapabilities.TryAddress("SDRconnect","ws://127.0.0.1:5454",out _)||
+  ReceiverCapabilities.TryAddress("SDRconnect","ws://user:pass@host.example",out _))
+ throw new InvalidOperationException("Receiver preview band/mode isolation failed.");
+await SdrConnectChecks.RunAsync();
+await FmDxChecks.VerifyAsync();
+await UberSdrChecks.RunAsync();
 var tape=Path.Combine(Path.GetTempPath(),$"undercroft-smoke-{Guid.NewGuid():N}.wav");
 try{
  await using var client=new KiwiClient(playbackEnabled:false);

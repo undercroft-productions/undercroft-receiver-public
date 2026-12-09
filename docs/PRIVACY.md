@@ -12,3 +12,7 @@ Undercroft Receiver has no app account, telemetry, or advertising. It is a deskt
 Station favorites, the logbook, cached listings, weather preferences, and listening setups are stored under `%LOCALAPPDATA%\Undercroft Receiver`. WAV airchecks default to your Documents folder under `Undercroft Receiver\Airchecks`. Backup ZIPs and logbook CSVs may contain your notes, receiver addresses, and optionally audio. Review them before sharing. The app does not upload them; third-party backup/sync for your Windows folders is outside the app’s control.
 
 **Nearest Baltimore** uses a fixed reference point in the software, not your location. The app provides tools to listen; it does not guarantee receiver availability, signal identity, or whether a transmission may be recorded or redistributed in your jurisdiction.
+
+### 1.1 preview receivers
+
+Manually refreshing Receivers also asks the UberSDR and FM-DX directories for public receiver metadata. **Find clearest** opens a short receive-only session with up to three eligible public UberSDR tunnels to compare signal-to-noise; those hosts see your IP address, frequency, and modulation. Direct listening, whether on a public receiver or your own SDRconnect server, connects to the selected host. Your local SDRconnect address is not sent to either public directory.

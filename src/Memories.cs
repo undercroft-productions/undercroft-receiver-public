@@ -66,9 +66,9 @@ partial class ConsoleWindow {
   if(radio?.IsWeb==true&&radio.ProfileSpan>0&&Math.Abs(target.Khz*1000-radio.ProfileCenter)>radio.ProfileSpan/2){
    PaintState("That frequency is outside this OpenWebRX profile.");return false;
   }
-  if(target.Khz>30_000&&Protocol!="OpenWebRX"){PaintState("Choose an OpenWebRX receiver with a matching VHF profile first.");return false;}
+  if(!ReceiverCapabilities.Accepts(Protocol,target.Khz)){PaintState(ReceiverRangeHelp());return false;}
   var was=new QuickDial(tuned,activeMode);
-  mode.SelectedItem=target.Mode;
+  mode.SelectedItem=ReceiverCapabilities.Mode(Protocol,target.Mode);
   Tune(target.Khz,true);
   lastDial=was;
   return true;
@@ -99,6 +99,7 @@ partial class ConsoleWindow {
  }
  void StartScan(IEnumerable<Preset> list){
   if(radio is not {IsConnected:true} client||capture is not null||busy){PaintState("Connect a receiver and stop any recording before scanning.");return;}
+  if(client.IsPreview){PaintState("Preset scanning is not yet available on preview receivers.");return;}
   if(client.IsWeb&&client.ProfileSpan<=0){PaintState("Wait for the OpenWebRX profile to load before scanning.");return;}
   var eligible=Catalog.ScanEntries(list,client.IsWeb,client.ProfileCenter,client.ProfileSpan);
   if(eligible.Length<2){PaintState(client.IsWeb?"Scan needs two frequencies within the active OpenWebRX profile.":"Scan needs two frequencies in the KiwiSDR 10–30000 kHz range.");return;}
