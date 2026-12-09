@@ -36,14 +36,14 @@ var observed=new ConcurrentQueue<string>();
 string faultMode="";
 app.UseWebSockets();
 app.MapGet("/fixture-commands",()=>Results.Text(string.Join("\n",observed)));
-app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next=="busy"?"busy":"");return Results.NoContent();});
+app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next is "busy" or "slow-waterfall"?next:"");return Results.NoContent();});
 app.MapGet("/status",()=>Results.Text("name=Loopback test receiver\nusers=1\nusers_max=4\n"));
 app.Map("/ws/kiwi/{id}/{**channel}",async context=>{
  using var ws=await context.WebSockets.AcceptWebSocketAsync();
  using var stop=new CancellationTokenSource();
  bool waterfall=context.Request.Path.Value!.EndsWith("/W/F");
  string simulation=Volatile.Read(ref faultMode);
- if(simulation!="busy")await ws.SendAsync(Encoding.ASCII.GetBytes(waterfall?"MSG wf_setup=1":"MSG audio_rate=12000"),WebSocketMessageType.Binary,true,stop.Token);
+ if(simulation!="busy" && !(waterfall && simulation=="slow-waterfall"))await ws.SendAsync(Encoding.ASCII.GetBytes(waterfall?"MSG wf_setup=1":"MSG audio_rate=12000"),WebSocketMessageType.Binary,true,stop.Token);
  var send=Task.Run(async ()=>{
   byte[] b=new byte[waterfall?1040:522];
   Encoding.ASCII.GetBytes(waterfall?"W/F":"SND").CopyTo(b,0);

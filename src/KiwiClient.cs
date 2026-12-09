@@ -67,8 +67,9 @@ public sealed class KiwiClient : IAsyncDisposable
     private long waterfallBytes;
     private static TaskCompletionSource<bool> NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public async Task ConnectAsync(string input, double frequency, string mode, int bandwidth)
+    public async Task ConnectAsync(string input, double frequency, string mode, int bandwidth, CancellationToken stop = default)
     {
+        lock (disconnectSync) disconnectTask = null;
         receiverChannel = -1;
         ReceiverTimeChanged?.Invoke(this, null);
         var baseUri = new Uri(input.Contains("://", StringComparison.Ordinal) ? input : "http://" + input);
@@ -78,7 +79,7 @@ public sealed class KiwiClient : IAsyncDisposable
         var timestamp = unchecked((uint)Interlocked.Increment(ref connectionId)).ToString(CultureInfo.InvariantCulture);
         var audioEndpoint = new UriBuilder(scheme, baseUri.Host, port, $"/ws/kiwi/{timestamp}/SND").Uri;
         var waterfallEndpoint = new UriBuilder(scheme, baseUri.Host, port, $"/ws/kiwi/{timestamp}/W/F").Uri;
-        cancellation = new CancellationTokenSource();
+        cancellation = CancellationTokenSource.CreateLinkedTokenSource(stop);
         audioReady = NewSignal();
         waterfallReady = NewSignal();
         connectionRejected = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -126,9 +127,9 @@ public sealed class KiwiClient : IAsyncDisposable
         await SendTuningAsync();
         await SendAsync(audioSocket, audioSendLock, "SET compression=0");
         await SendAsync(audioSocket, audioSendLock, "SET little-endian");
-        audioBuffer = new BufferedWaveProvider(new WaveFormat(12000, 16, 1)) { DiscardOnBufferOverflow = true };
         if (playbackEnabled)
         {
+            audioBuffer = new BufferedWaveProvider(new WaveFormat(12000, 16, 1)) { DiscardOnBufferOverflow = true };
             audioOutput = new WaveOutEvent();
             audioOutput.Init(audioBuffer);
             audioOutput.Pause();
@@ -138,6 +139,7 @@ public sealed class KiwiClient : IAsyncDisposable
         var ready = Task.WhenAll(audioReady.Task, waterfallReady.Task);
         var timeout = Task.Delay(TimeSpan.FromSeconds(12), cancellation.Token);
         var completed = await Task.WhenAny(ready, connectionRejected.Task, timeout);
+        cancellation.Token.ThrowIfCancellationRequested();
         if (completed == connectionRejected.Task) throw new InvalidOperationException(await connectionRejected.Task);
         if (completed == timeout) throw new TimeoutException("Receiver temporarily unavailable: it did not confirm the audio and waterfall channels.");
         await ready;
@@ -402,6 +404,7 @@ public sealed class KiwiClient : IAsyncDisposable
                 var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(payload));
                 using var json = JsonDocument.ParseValue(ref reader);
                 var root = json.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return;
                 TimeSpan? time = null;
                 if (root.TryGetProperty("tl", out var local) && local.ValueKind == JsonValueKind.String &&
                     TimeSpan.TryParse(local.GetString(), CultureInfo.InvariantCulture, out var parsed) &&
@@ -463,10 +466,11 @@ public sealed class KiwiClient : IAsyncDisposable
     private static int Find(byte[] data, byte[] marker) { for (var i = 0; i <= data.Length - marker.Length; i++) if (data.AsSpan(i, marker.Length).SequenceEqual(marker)) return i; return -1; }
     private async Task SendAsync(ClientWebSocket socket, SemaphoreSlim sendLock, string text)
     {
-        await sendLock.WaitAsync();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation?.Token ?? CancellationToken.None);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        await sendLock.WaitAsync(timeout.Token);
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await socket.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, timeout.Token);
             Log?.Invoke(this, $"TX {(ReferenceEquals(socket, waterfallSocket) ? "WF" : "AUD")}: {text}");
         }
@@ -563,7 +567,10 @@ public sealed class KiwiClient : IAsyncDisposable
         catch (Exception ex) { ServerInfoChanged?.Invoke(this, $"Server: {baseUri}{Environment.NewLine}Public server details unavailable: {ex.Message}"); }
     }
 
-    public async Task DisconnectAsync() { connectionEstablished = false; Interlocked.Exchange(ref audioPlaybackRequested, 0); CancelRecording(); cancellation?.Cancel(); statsTimer?.Dispose(); statsTimer = null; keepAliveTimer?.Dispose(); keepAliveTimer = null; watchdogTimer?.Dispose(); watchdogTimer = null; audioOutput?.Stop(); audioOutput?.Dispose(); audioOutput = null; audioBuffer = null; if (audioSocket is not null) await Close(audioSocket); if (waterfallSocket is not null) await Close(waterfallSocket); audioSocket = null; waterfallSocket = null; StatusChanged?.Invoke(this, "Disconnected"); }
+    private readonly object disconnectSync = new();
+    private Task? disconnectTask;
+    public Task DisconnectAsync() { lock (disconnectSync) return disconnectTask ??= DisconnectCoreAsync(); }
+    private async Task DisconnectCoreAsync() { connectionEstablished = false; Interlocked.Exchange(ref audioPlaybackRequested, 0); CancelRecording(); cancellation?.Cancel(); statsTimer?.Dispose(); statsTimer = null; keepAliveTimer?.Dispose(); keepAliveTimer = null; watchdogTimer?.Dispose(); watchdogTimer = null; audioOutput?.Stop(); audioOutput?.Dispose(); audioOutput = null; audioBuffer = null; if (audioSocket is not null) await Close(audioSocket); if (waterfallSocket is not null) await Close(waterfallSocket); audioSocket = null; waterfallSocket = null; StatusChanged?.Invoke(this, "Disconnected"); }
     private static async Task Close(ClientWebSocket socket)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -571,5 +578,5 @@ public sealed class KiwiClient : IAsyncDisposable
         catch (Exception ex) when (ex is OperationCanceledException or WebSocketException) { socket.Abort(); }
         finally { socket.Dispose(); }
     }
-    public async ValueTask DisposeAsync() { await DisconnectAsync(); cancellation?.Dispose(); audioSendLock.Dispose(); waterfallSendLock.Dispose(); }
+    public async ValueTask DisposeAsync() { await DisconnectAsync(); cancellation?.Dispose(); }
 }

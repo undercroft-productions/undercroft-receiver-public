@@ -13,11 +13,11 @@ static class Glass
         StartPoint = new RelativePoint(0,0,RelativeUnit.Relative), EndPoint=new RelativePoint(0,1,RelativeUnit.Relative),
         GradientStops=new GradientStops { new(Color.Parse(top),0),new(Color.Parse(bottom),1) }
     };
+    public static FormattedText Label(string value,double size,IBrush brush,string font="Avenir Next",bool bold=false)
+        => new(value,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+            new Typeface(new FontFamily(font),FontStyle.Normal,bold?FontWeight.DemiBold:FontWeight.Normal),size,brush);
     public static void Text(DrawingContext c,string value,double x,double y,double size,IBrush brush,string font="Avenir Next",bool bold=false)
-    {
-        c.DrawText(new FormattedText(value,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
-            new Typeface(new FontFamily(font),FontStyle.Normal,bold?FontWeight.DemiBold:FontWeight.Normal),size,brush),new Point(x,y));
-    }
+        => c.DrawText(Label(value,size,brush,font,bold),new Point(x,y));
 }
 sealed class DialFace : Control
 {
@@ -44,8 +44,13 @@ sealed class DialFace : Control
         var frame = new Rect(1,1,Math.Max(1,Bounds.Width-2),Math.Max(1,Bounds.Height-2));
         c.DrawRectangle(dark,rim,frame,12,12);
         c.DrawLine(Glass.Pen("#697981"),new Point(18,10),new Point(Bounds.Width-18,10));
-        Glass.Text(c,"Undercroft Receiver",21,28,29,green,"Georgia",true);
-        Glass.Text(c,"SHORTWAVE TUNER   /   MAC BETA",23,73,11,dim);
+        double meterX = Bounds.Width-295-Math.Clamp(Bounds.Width-640,181,375);
+        const int titleX = 21;
+        var title = Glass.Label("Undercroft Receiver",29,green,"Georgia",true);
+        if (title.Width > meterX-titleX-14)
+            title = Glass.Label("Undercroft Receiver",29*Math.Clamp((meterX-titleX-14)/title.Width,0.5,1),green,"Georgia",true);
+        c.DrawText(title,new Point(titleX,28));
+        Glass.Text(c,"SHORTWAVE TUNER   /   MAC BETA 2",23,73,11,dim);
         double right=Bounds.Width-20;
         c.DrawRectangle(State==2?auburn:standby,Glass.Pen(State==2?"#FF885B":"#694740"),
             new Rect(right-109,26,104,31),6,6,State==2?new BoxShadows(new BoxShadow { Blur=15, Color=Color.Parse("#A8D04A27") }):default);
@@ -100,7 +105,10 @@ sealed class TuningDisplay : Control
     long beatTicks;
     double hz=9395000;
     int zoom=10;
-    public bool Active,AudioOnly;
+    bool active, audioOnly, pulsing;
+    string? lossPending, lossReason;
+    public bool Active { get=>active; set { active=value; InvalidateVisual(); } }
+    internal bool IsAudioOnly => audioOnly;
     static uint Map(int b)
     {
         double t=Math.Clamp((b-103)/116.0,0,1);
@@ -112,7 +120,16 @@ sealed class TuningDisplay : Control
         hz=f; zoom=z; if(clear) ClearSpectra();
         InvalidateVisual();
     }
-    public void Reset() { Active=false; AudioOnly=false; Interlocked.Exchange(ref beatTicks,0); ClearSpectra(); }
+    public void Reset()
+    {
+        Active=false;
+        audioOnly=pulsing=false; lossReason=null; Interlocked.Exchange(ref beatTicks,0);
+        lock(gate) { lossPending=null; ClearSpectra(); }
+    }
+    public void LoseSpectrum(string reason)
+    {
+        lock(gate) { count=head=0; latest=null; lossPending=reason; dirty=true; }
+    }
     void ClearSpectra() { lock(gate) { count=head=0; trace=latest=null; dirty=true; } }
     public void Beat(byte[] pcm) { if(pcm.Length>0) Interlocked.Exchange(ref beatTicks,Environment.TickCount64); }
     public void Push(byte[] samples)
@@ -122,45 +139,51 @@ sealed class TuningDisplay : Control
         {
             head=(head+ImageRows-1)%ImageRows;
             for(int x=0;x<ImageWidth;x++) pixels[head*ImageWidth+x]=palette[samples[x*samples.Length/ImageWidth]];
-            count=Math.Min(count+1,ImageRows); latest=samples; dirty=true;
+            count=Math.Min(count+1,ImageRows); latest=samples; lossPending=null; dirty=true;
         }
     }
     public unsafe void Advance()
     {
+        bool changed = false;
         lock(gate)
         {
             if(dirty)
             {
-                trace=latest;
+                trace=latest; lossReason=lossPending; audioOnly=lossReason is not null;
                 for(int y=0;y<count;y++) Array.Copy(pixels,((head+y)%ImageRows)*ImageWidth,visible,y*ImageWidth,ImageWidth);
                 Array.Fill(visible,0xFF070E18U,count*ImageWidth,(ImageRows-count)*ImageWidth);
                 using var data=image.Lock();
                 for(int y=0;y<ImageRows;y++)
                     visible.AsSpan(y*ImageWidth,ImageWidth).CopyTo(new Span<uint>((void*)(data.Address+y*data.RowBytes),ImageWidth));
-                dirty=false;
+                dirty=false; changed=true;
             }
         }
-        InvalidateVisual();
+        bool now = Active && audioOnly && Environment.TickCount64-Interlocked.Read(ref beatTicks)<180;
+        if(pulsing!=now) { pulsing=now; changed=true; }
+        if(changed) InvalidateVisual();
     }
     public override void Render(DrawingContext c)
     {
         double w=Bounds.Width,h=Bounds.Height;
         if(w<10||h<10) return;
         c.DrawRectangle(Canvas,Line,new Rect(0.5,0.5,w-1,h-1),10,10);
-        if((AudioOnly&&trace is null)||!Active)
+        if(audioOnly||!Active)
         {
             double cx=w/2,cy=h/2-16;
             if(Active)
             {
-                using var pulse = c.PushOpacity(Environment.TickCount64-Interlocked.Read(ref beatTicks)<180?1:0.36);
+                using var pulse = c.PushOpacity(pulsing?1:0.36);
                 for(int i=1;i<=3;i++) c.DrawEllipse(null,Trace,new Point(cx,cy-13),10*i,10*i);
                 c.DrawLine(Trace,new Point(cx,cy-13),new Point(cx,cy+31));
                 c.DrawLine(Trace,new Point(cx-13,cy+31),new Point(cx+13,cy+31));
             }
             string message=Active?"LIVE AUDIO":"RECEIVER STANDBY";
             Glass.Text(c,message,cx-(Active?48:86),cy+46,15,Blue,bold:true);
-            Glass.Text(c,Active?"This receiver does not supply a waterfall.":"Select a receiver and press Start receiver.",
-                cx-(Active?125:132),cy+72,12,Dim);
+            var detail=Glass.Label(Active?(lossReason??"This receiver does not supply a waterfall."):"Select a receiver and press Start receiver.",12,Dim);
+            detail.MaxTextWidth=Math.Max(1,w-20);
+            detail.Trimming=TextTrimming.CharacterEllipsis;
+            detail.MaxLineCount=1;
+            c.DrawText(detail,new Point(Math.Max(10,cx-detail.Width/2),cy+72));
             return;
         }
         double row=Math.Min(126,h*0.38);
