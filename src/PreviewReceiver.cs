@@ -22,9 +22,13 @@ static class ReceiverCapabilities {
  }
  public static string Mode(string protocol,string mode)=>protocol=="FM-DX"?"WFM":mode=="WFM"&&protocol!="SDRconnect"?"AM":mode;
  public static bool TryAddress(string protocol,string input,out Uri uri){
+  uri=null!;
+  if(string.IsNullOrWhiteSpace(input)||input.Length>2048||input.Any(char.IsControl))return false;
   if(protocol=="SDRconnect"&&Uri.TryCreate(input,UriKind.Absolute,out var ws)&&ws.Scheme is "ws" or "wss"){
-   uri=ws;return ws.Host.Length>0&&ws.UserInfo.Length==0&&ws.Fragment.Length==0;
+   if(ws.Host.Length==0||ws.UserInfo.Length!=0||ws.Query.Length!=0||ws.Fragment.Length!=0)return false;
+   uri=ws;return true;
   }
-  return Discovery.Validate(input,out uri);
+  if(!Discovery.Validate(input,out var baseAddress)||baseAddress.Query.Length!=0||baseAddress.Fragment.Length!=0)return false;
+  uri=baseAddress;return true;
  }
 }

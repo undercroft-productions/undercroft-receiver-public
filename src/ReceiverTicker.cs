@@ -9,18 +9,21 @@ partial class ConsoleWindow {
   long resumeAt,lastFrame;
   float offset;
   int textWidth;
+  string? pending;
+  public string LatestText=>pending??Text;
+  public event Action? DetailsRequested;
   int Gap=>Math.Max(32,(int)Math.Round(48*DeviceDpi/96d));
   public ReceiverTicker(){
    SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|
     ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
-   TabStop=true;AccessibleRole=AccessibleRole.StaticText;
+   TabStop=true;AccessibleName="Receiver information";AccessibleRole=AccessibleRole.PushButton;
    motion.Tick+=(_,_)=>{
     if(!CanMove()){RefreshMotion();return;}
     long now=Environment.TickCount64;
     if(now<resumeAt){lastFrame=now;return;}
     offset+=Math.Min(now-lastFrame,100)*.028f*DeviceDpi/96f;
     lastFrame=now;
-    if(offset>=textWidth+Gap){Restart();}
+    if(offset>=textWidth+Gap){if(!ShowPending())Restart();}
     Invalidate();
    };
   }
@@ -28,9 +31,41 @@ partial class ConsoleWindow {
    FindForm() is {WindowState:not FormWindowState.Minimized} form&&Form.ActiveForm==form;
   public void UseMotion(bool value){
    if(animate==value)return;
-   animate=value;Restart();RefreshMotion();Invalidate();
+   animate=value;ShowPending();Restart();RefreshMotion();Invalidate();
+  }
+  // A changing metadata tail must not reset the active lap. Retain only the newest queued frame.
+  public void SetMessage(string value,bool important){
+   if(important||!animate||!overflow||!SystemInformation.UIEffectsEnabled){
+    pending=null;Text=value;if(important)Restart();
+   }else pending=value==Text?null:value;
+  }
+  bool ShowPending(){
+   if(pending is not { } value)return false;
+   pending=null;Text=value;return true;
+  }
+  protected override bool IsInputKey(Keys keyData)=>
+   keyData is Keys.Enter or Keys.Space||base.IsInputKey(keyData);
+  protected override void OnKeyDown(KeyEventArgs e){
+   if(e.KeyCode is Keys.Enter or Keys.Space){e.Handled=e.SuppressKeyPress=true;DetailsRequested?.Invoke();return;}
+   base.OnKeyDown(e);
+  }
+  protected override void OnClick(EventArgs e){base.OnClick(e);DetailsRequested?.Invoke();}
+  protected override AccessibleObject CreateAccessibilityInstance()=>new TickerPeer(this);
+  sealed class TickerPeer(ReceiverTicker owner):ControlAccessibleObject(owner){
+   public override string? DefaultAction=>"Open full receiver details";
+   public override string? Value=>owner.LatestText;
+   public override void DoDefaultAction(){
+    if(owner.IsDisposed||!owner.IsHandleCreated)return;
+    if(owner.InvokeRequired)owner.BeginInvoke(()=>owner.DetailsRequested?.Invoke());
+    else owner.DetailsRequested?.Invoke();
+   }
   }
   void Restart(){offset=0;lastFrame=Environment.TickCount64;resumeAt=lastFrame+1400;}
+  public void AnnounceError(string text){
+   if(IsHandleCreated&&text.Length>0)
+    AccessibilityObject.RaiseAutomationNotification(System.Windows.Forms.Automation.AutomationNotificationKind.Other,
+     System.Windows.Forms.Automation.AutomationNotificationProcessing.ImportantMostRecent,text);
+  }
   public void RefreshMotion(){
    if(IsDisposed||Disposing)return;
    if(CanMove()){
@@ -40,7 +75,7 @@ partial class ConsoleWindow {
   protected override void OnTextChanged(EventArgs e){base.OnTextChanged(e);measurementDirty=true;Restart();Invalidate();}
   protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);measurementDirty=true;Restart();Invalidate();}
   protected override void OnDpiChangedAfterParent(EventArgs e){base.OnDpiChangedAfterParent(e);measurementDirty=true;Restart();Invalidate();}
-  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);Restart();Invalidate();}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);ShowPending();Restart();Invalidate();}
   protected override void OnVisibleChanged(EventArgs e){base.OnVisibleChanged(e);RefreshMotion();}
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;RefreshMotion();}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;RefreshMotion();}

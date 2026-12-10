@@ -157,8 +157,13 @@ partial class ConsoleWindow {
    lookupStatus.Text=IsPinned(x)?"Added to receiver favorites: "+x.Name:"Removed from receiver favorites: "+x.Name;
   }catch(Exception ex){lookupStatus.Text="Could not save pin: "+ex.Message;}
  }
- ReceiverEntry CurrentReceiver()=>selectedRoute??Discovery.Local.FirstOrDefault(x=>RxKey(x).Equals(Address.TrimEnd('/'),StringComparison.OrdinalIgnoreCase))??
-  new(Address,Address,Protocol,"Custom receiver");
+ ReceiverEntry? ValidatedTarget(){
+  if(!ReceiverCapabilities.TryAddress(Protocol,Address,out var uri))return null;
+  if(selectedRoute is { } named)return named with{Address=uri.AbsoluteUri};
+  return Discovery.Local.FirstOrDefault(x=>RxKey(x).Equals(uri.AbsoluteUri.TrimEnd('/'),StringComparison.OrdinalIgnoreCase))??
+   new ReceiverEntry("Manual receiver",uri.AbsoluteUri,Protocol,"Custom receiver");
+ }
+ ReceiverEntry CurrentReceiver()=>ValidatedTarget()??new ReceiverEntry("No valid receiver","",Protocol,"Custom receiver");
  void TrackReceiver(ReceiverEntry x){
   recentReceivers.RemoveAll(v=>RxKey(v).Equals(RxKey(x),StringComparison.OrdinalIgnoreCase));recentReceivers.Insert(0,x);
   if(recentReceivers.Count>20)recentReceivers.RemoveRange(20,recentReceivers.Count-20);

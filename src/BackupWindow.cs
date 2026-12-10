@@ -103,7 +103,7 @@ partial class ConsoleWindow {
     }
     return JsonSerializer.SerializeToUtf8Bytes(rows.Select(l=>l with{Wav=Remap(l.Wav)}));
    case "pinned-receivers.json":
-    valid=All(Read<List<string>>(),p=>BackupString(p)&&Discovery.Validate(p,out _),5000);break;
+    valid=All(Read<List<string>>(),p=>BackupString(p)&&ReceiverCapabilities.TryAddress("SDRconnect",p,out _),5000);break;
    case "receivers.json":case "recent-receivers.json":
     valid=All(Read<List<ReceiverEntry>>(),BackupReceiver,5000);break;
    case "recent-dials.json":

@@ -28,6 +28,7 @@ Console.WriteLine("PASS: Audio activity detects PCM level, silence and stale fra
 PresetChecks.VerifyPresetCatalog();
 LocalWeatherChecks.Verify();
 BackupPackageChecks.Verify();
+ReceiverRouteChecks.Verify();
 var builder=WebApplication.CreateBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.UseSetting("urls","http://127.0.0.1:0");

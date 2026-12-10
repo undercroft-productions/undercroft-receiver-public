@@ -56,7 +56,8 @@ partial class ConsoleWindow {
   receiver.FormattingEnabled=true;
   receiver.Format+=(_,e)=>{if(e.ListItem is ReceiverEntry rx)e.Value=ShortReceiverName(rx);};
   Style(custom,220,"Receiver URL");custom.Text=Addresses[0];custom.Font=SmallUi;custom.BorderStyle=BorderStyle.FixedSingle;
-  custom.TextChanged+=(_,_)=>details.SetToolTip(custom,custom.Text);
+  custom.TextChanged+=(_,_)=>details.SetToolTip(custom,
+   ReceiverCapabilities.TryAddress(Protocol,custom.Text,out var endpoint)?endpoint.AbsoluteUri:"Receiver base address (no credentials or query parameters).");
   Style(mode,83,"Demodulation mode");mode.Items.AddRange(new object[]{"AM","USB","LSB","CW","NFM","WFM"});
   Style(favorites,230,"Frequency favorites");
   Style(dial,220,"Frequency in kHz");dial.ForeColor=Active;dial.BackColor=DialWell;
@@ -110,6 +111,7 @@ partial class ConsoleWindow {
   dial.TextChanged+=(_,_)=>FitDigits();
 
   receiverStatus.Font=SmallUi;receiverStatus.BackColor=PanelInk;
+  receiverStatus.DetailsRequested+=ShowReceiverInfo;
   Activated+=(_,_)=>receiverStatus.RefreshMotion();
   Deactivate+=(_,_)=>receiverStatus.RefreshMotion();
   Resize+=(_,_)=>receiverStatus.RefreshMotion();
