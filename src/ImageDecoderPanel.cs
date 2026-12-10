@@ -5,32 +5,21 @@ using Undercroft.Images;
 
 partial class ConsoleWindow {
  internal static Color SurfaceForImages=>Surface;
- ImageDecoderWindow? imageDecoder;
- internal void VerifyImageDesk(){
-  if(Environment.GetEnvironmentVariable("UNDERCROFT_UI_PREVIEW") is not {Length:>0} path)return;
-  using var viewer=new ImageDecoderWindow(_=>{});
-  viewer.Show(this);viewer.ServicePreviewCheck(path);
- }
- void ShowImageDecoderWindow(){
-  if(imageDecoder is {IsDisposed:false} opened){opened.Activate();return;}
-  var viewer=new ImageDecoderWindow((khz)=>ApplyDial(new(khz,"USB")));
-  Volatile.Write(ref imageDecoder,viewer);
-  viewer.FormClosed+=(_,_)=>Volatile.Write(ref imageDecoder,null);
-  viewer.Show(this);
- }
+ ImageDecoderPanel? imageDecoder;
 }
 
-sealed class ImageDecoderWindow : Form {
+sealed class ImageDecoderPanel : UserControl {
  readonly object gate=new();
  readonly List<int[]> rows=new();
- readonly ComboBox mode=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=188};
- readonly ComboBox stations=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=170};
- readonly Button start=new(),stop=new(),save=new(),tune=new(),openWav=new();
- readonly NumericUpDown wavOffset=new(){Width=78,DecimalPlaces=1,Increment=.5m,Maximum=1200};
+ readonly ComboBox mode=ConsoleWindow.NewDeskCombo(151);
+ readonly ComboBox stations=ConsoleWindow.NewDeskCombo(152);
+ readonly Button start=ConsoleWindow.NewDeskButton(),stop=ConsoleWindow.NewDeskButton(),save=ConsoleWindow.NewDeskButton(),tune=ConsoleWindow.NewDeskButton(),openWav=ConsoleWindow.NewDeskButton();
+ readonly NumericUpDown wavOffset=new(){Width=55,DecimalPlaces=1,Increment=.5m,Maximum=1200};
  CancellationTokenSource? replayCancellation;
  readonly TrackBar align=new(){Minimum=-900,Maximum=900,TickFrequency=300,Width=135,Height=36,AutoSize=false};
  readonly Label state=new(),guide=new();
  readonly Panel viewport=new(){Dock=DockStyle.Fill,AutoScroll=true};
+ readonly Label empty=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,ForeColor=ConsoleWindow.Dim,Text="No image yet\nStart a live capture or open a WAV."};
  readonly PictureBox picture=new(){SizeMode=PictureBoxSizeMode.Normal,Location=new Point(5,5)};
  readonly System.Windows.Forms.Timer render=new(){Interval=220};
  readonly Action<double> tuneUsb;
@@ -42,40 +31,35 @@ sealed class ImageDecoderWindow : Form {
  string stateText="Ready";
  string lastFormat="image";
 
- public ImageDecoderWindow(Action<double> tuneUsb){
-  this.tuneUsb=tuneUsb;Text="Undercroft • Image Desk";
-  Font=new Font("Segoe UI",10);AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterParent;
-  Size=new Size(940,690);MinimumSize=new Size(580,415);
+ public ImageDecoderPanel(Action<double> tuneUsb){
+  this.tuneUsb=tuneUsb;AccessibleName="Image Desk";
+  Font=new Font("Segoe UI",9.5f);AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   BackColor=ConsoleWindow.Ink;ForeColor=ConsoleWindow.Paper;
-  var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(12),BackColor=BackColor};
+  var shell=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8),BackColor=BackColor};
   shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
   shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-  shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+  shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-  var title=new Label{Text="IMAGE DESK   /   WEFAX + SSTV",AutoSize=true,Font=new Font("Segoe UI Semibold",13),ForeColor=ConsoleWindow.Brass,Margin=new Padding(4,3,0,9)};
-  shell.Controls.Add(title,0,0);
   mode.Items.AddRange(new object[]{"Weatherfax · 120 / 576","SSTV · auto detect"});mode.SelectedIndex=0;
   stations.Items.AddRange(new object[]{"Boston 6338.6 USB","Boston 9108.1 USB","SSTV 14230 USB"});stations.SelectedIndex=0;
-  foreach(var combo in new[]{mode,stations}){combo.FlatStyle=FlatStyle.Flat;combo.BackColor=ConsoleWindow.SurfaceForImages;combo.ForeColor=ForeColor;combo.Margin=new Padding(3,6,4,3);}
   mode.AccessibleName="Image format";stations.AccessibleName="Receive frequency shortcut";
   Style(start,"Start chart");Style(stop,"Stop");Style(save,"Save PNG…");Style(tune,"Set dial");
   Style(openWav,"Open WAV…");
-  wavOffset.AccessibleName="Recording start offset in seconds";
-  wavOffset.BackColor=ConsoleWindow.SurfaceForImages;wavOffset.ForeColor=ForeColor;wavOffset.Margin=new Padding(2,6,5,0);
-  var top=Bar();top.Controls.AddRange(new Control[]{mode,start,stop,save,openWav,
-   new Label{Text="WAV start (s)",AutoSize=true,ForeColor=ConsoleWindow.Dim,Margin=new Padding(7,9,0,0)},wavOffset});
-  shell.Controls.Add(top,0,1);
-  var next=Bar();next.Controls.AddRange(new Control[]{stations,tune,new Label{Text="FAX horizontal alignment",AutoSize=true,ForeColor=ConsoleWindow.Dim,Margin=new Padding(10,9,0,0)},align});
+  ConsoleWindow.StyleDeskInput(wavOffset,"Recording start offset in seconds");
+  align.HandleCreated+=(_,_)=>ConsoleWindow.StyleDeskTrack(align);
+  var inputs=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,ColumnCount=1,Margin=Padding.Empty};
+  var format=Bar();format.Controls.AddRange(new Control[]{mode,start,stop});
+  var files=Bar();files.Controls.AddRange(new Control[]{openWav,save,
+   new Label{Text="Start (s)",AutoSize=true,ForeColor=ConsoleWindow.Dim,Margin=new Padding(3,8,0,0)},wavOffset});
+  var tuning=Bar();tuning.Controls.AddRange(new Control[]{stations,tune});
+  var seam=Bar();seam.Controls.AddRange(new Control[]{new Label{Text="FAX seam",AutoSize=true,ForeColor=ConsoleWindow.Dim,Margin=new Padding(3,9,3,0)},align});
   align.AccessibleName="Weatherfax horizontal seam adjustment";
-  var options=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
-  options.Controls.Add(next,0,0);
-  guide.AutoSize=false;guide.Dock=DockStyle.Fill;guide.ForeColor=ConsoleWindow.Dim;guide.Margin=new Padding(5,2,5,5);
-  guide.Size=new Size(280,42);guide.TextAlign=ContentAlignment.MiddleLeft;
-  options.Controls.Add(guide,0,1);shell.Controls.Add(options,0,2);
+  foreach(var row in new[]{format,files,tuning,seam})inputs.Controls.Add(row,0,inputs.RowCount++);
+  shell.Controls.Add(inputs,0,0);
+  ConsoleWindow.LayoutDeskStatus(guide);guide.ForeColor=ConsoleWindow.Dim;shell.Controls.Add(guide,0,1);
   viewport.BackColor=ConsoleWindow.SurfaceForImages;viewport.AccessibleName="Decoded image preview";
-  viewport.Controls.Add(picture);shell.Controls.Add(viewport,0,3);
-  state.TextAlign=ContentAlignment.MiddleLeft;state.Dock=DockStyle.Fill;state.AutoEllipsis=true;
-  state.AutoSize=false;state.Height=34;state.ForeColor=ConsoleWindow.Brass;shell.Controls.Add(state,0,4);
+  viewport.Controls.Add(picture);viewport.Controls.Add(empty);shell.Controls.Add(viewport,0,2);
+  ConsoleWindow.LayoutDeskStatus(state);shell.Controls.Add(state,0,3);
   Controls.Add(shell);
   mode.SelectionChangeCommitted+=(_,_)=>ConfigureMode();
   tune.Click+=(_,_)=>{SourceChanged("Dial shortcut selected");tuneUsb(stations.SelectedIndex switch{0=>6338.6,1=>9108.1,_=>14230});};
@@ -83,14 +67,17 @@ sealed class ImageDecoderWindow : Form {
   openWav.Click+=async(_,_)=>await ChooseWav();
   align.ValueChanged+=(_,_)=>redraw=true;
   viewport.SizeChanged+=(_,_)=>redraw=true;
-  render.Tick+=(_,_)=>RefreshPreview();render.Start();
+  render.Tick+=(_,_)=>RefreshPreview();
+  VisibleChanged+=(_,_)=>{if(Disposing||IsDisposed)return;render.Enabled=Visible;if(Visible)RefreshPreview();};
   ConfigureMode();
  }
- static FlowLayoutPanel Bar()=>new(){AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,Dock=DockStyle.Fill,WrapContents=true,Margin=Padding.Empty};
- static void Style(Button b,string label){
-  b.Text=label;b.AutoSize=true;b.Padding=new Padding(7,0,7,0);b.MinimumSize=new Size(0,29);
-  b.FlatStyle=FlatStyle.Flat;b.BackColor=ConsoleWindow.SurfaceForImages;b.ForeColor=ConsoleWindow.Paper;
-  b.FlatAppearance.BorderColor=ConsoleWindow.Rule;
+ static FlowLayoutPanel Bar()=>ConsoleWindow.DeskRow();
+ static void Style(Button b,string label)=>ConsoleWindow.StyleDeskButton(b,label);
+ internal void VerifyLayout(){
+  foreach(var element in new Control[]{mode,stations,start,stop,save,tune,openWav,wavOffset,align,state,guide,viewport}){
+   if(element.Width<1||element.Height<1||!element.Parent!.ClientRectangle.Contains(element.Bounds))
+    throw new InvalidOperationException("Image Desk control does not fit: "+(element.AccessibleName??element.Text));
+  }
  }
  void ConfigureMode(){
   if(!armed)fax=mode.SelectedIndex==0;
@@ -164,7 +151,7 @@ sealed class ImageDecoderWindow : Form {
      }
     }
    }
-   if(!IsDisposed)RefreshPreview();
+   if(!IsDisposed&&Visible)RefreshPreview();
   }
  }
  bool PushReplay(CancellationTokenSource request,byte[] pcm){
@@ -173,7 +160,7 @@ sealed class ImageDecoderWindow : Form {
    tones?.Push(pcm);return armed;
   }
  }
- public void ServicePreviewCheck(string path){
+ public void ServicePreviewCheck(string? path){
   using var replay=new CancellationTokenSource();
   Arm(replay);
   using var wave=new MemoryStream();
@@ -203,6 +190,7 @@ sealed class ImageDecoderWindow : Form {
   }
   RefreshPreview();
   if(picture.Image is null||!save.Enabled)throw new InvalidOperationException("Image Desk failed to display synthetic fax audio.");
+  if(string.IsNullOrWhiteSpace(path))return;
   using var bmp=new Bitmap(Width,Height);
   DrawToBitmap(bmp,new Rectangle(Point.Empty,Size));
   var name=Path.Combine(Path.GetDirectoryName(path)??".",Path.GetFileNameWithoutExtension(path)+"-imagedesk.png");
@@ -219,6 +207,8 @@ sealed class ImageDecoderWindow : Form {
   var s=Snapshot();
   mode.Enabled=start.Enabled=openWav.Enabled=wavOffset.Enabled=tune.Enabled=!s.Active;
   stop.Enabled=s.Active;save.Enabled=s.Rows.Length>0;align.Enabled=s.IsFax;
+  empty.Visible=s.Rows.Length==0;
+  if(empty.Visible)empty.Text=s.Active?"Waiting for image data…":"No image yet\nStart a live capture or open a WAV.";
   state.Text=s.Rows.Length==0?s.Status:s.Status+
    (s.IsFax?$"   [{s.Rows.Length} lines]":$"   [{s.Rows.Length}/{s.Total} lines]");
   if(s.Rows.Length==renderedCount&&!redraw)return;

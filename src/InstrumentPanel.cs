@@ -13,7 +13,7 @@ partial class ConsoleWindow {
  readonly TuningWheel tuningWheel=new(),audioWheel=new();
  readonly Panel audioRail=new InstrumentGlass();
  readonly Panel masthead=new InstrumentGlass(), tuneDeck=new InstrumentGlass(),sourceDeck=new InstrumentGlass(),memoryDeck=new InstrumentGlass(),monitorDeck=new InstrumentGlass(),footerDeck=new InstrumentGlass();
- TableLayoutPanel? chassis;
+ TableLayoutPanel? chassis,tuningSplit;
  bool fittingInstrument;
  int? layoutTestDpi;
  const int SourcePickerY=29, SourcePickerH=35;
@@ -22,7 +22,13 @@ partial class ConsoleWindow {
  const int SourceInputY=110, SourceInputH=34;
  const int DeckActionsY=150, DeckActionsH=35;
  static readonly int[] ChassisRows={122,202,55,0,57};
- Rectangle SourceCaptionBounds=>new(Px(13),Px(SourceCaptionY),Math.Max(1,sourceDeck.Width-Px(26)),Px(SourceCaptionH));
+ // The main controls reflow only when the bay settles, never on a slide tick.
+ int DockedConsoleWidth=>chassis is null?0:Math.Max(0,chassis.ClientSize.Width-chassis.Padding.Horizontal-nominalBayWidth);
+ int SettledControlWidth=>chassis is null?0:settledControlsWide?
+  Math.Max(0,chassis.ClientSize.Width-chassis.Padding.Horizontal):DockedConsoleWidth;
+ int SourceRowWidth=>Math.Min(sourceDeck.ClientSize.Width,
+  Math.Max(0,SettledControlWidth-(int)(tuningSplit?.ColumnStyles[0].Width??0)-sourceDeck.Margin.Horizontal));
+ Rectangle SourceCaptionBounds=>new(Px(13),Px(SourceCaptionY),Math.Max(1,SourceRowWidth-Px(26)),Px(SourceCaptionH));
  string SourceCaption=>custom.Visible?"MANUAL ADDRESS":profile.Visible?"RECEIVER PROFILE":"SPECTRUM VIEW   /   BANDWIDTH AND ZOOM";
  readonly Dictionary<Panel,(Action arrange,Control[] children)> instruments=new();
 
@@ -63,10 +69,12 @@ partial class ConsoleWindow {
   Style(dial,220,"Frequency in kHz");dial.ForeColor=Active;dial.BackColor=DialWell;
   dial.BorderStyle=BorderStyle.None;dial.Multiline=false;dial.AutoSize=false;dial.Font=DialMono;
   InitWorkspace();
-  side.Margin=new Padding(10,0,3,4);layout.Controls.Add(side,1,1);layout.SetRowSpan(side,4);
+  BuildSignalDesk();
+  libraryBay.Margin=new Padding(10,0,3,4);Controls.Add(libraryBay);libraryBay.BringToFront();
 
   var decks=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,8),BackColor=PanelInk};
-  decks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,47));decks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,53));
+  tuningSplit=decks;
+  decks.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,300));decks.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
   decks.RowStyles.Add(new RowStyle(SizeType.Percent,100));
   tuneDeck.Margin=new Padding(0,0,3,0);sourceDeck.Margin=new Padding(3,0,0,0);
   decks.Controls.Add(tuneDeck,0,0);decks.Controls.Add(sourceDeck,1,0);layout.Controls.Add(decks,0,1);
@@ -80,8 +88,6 @@ partial class ConsoleWindow {
   var zoomIn=ButtonFor("+",()=>Zoom(1));zoomIn.AccessibleName="Zoom in";
   var mute=ButtonFor("Mute",()=>{if(volume.Value>0){lastVolume=volume.Value;volume.Value=0;}else volume.Value=lastVolume;});
   var tapes=ButtonFor("Airchecks",OpenTapes);
-  var images=ButtonFor("Fax / SSTV",ShowImageDecoderWindow);images.AccessibleName="Weatherfax and SSTV image decoder";
-  details.SetToolTip(images,"Open the Image Desk");
   less.AccessibleName="Tune down";more.AccessibleName="Tune up";
   foreach(var b in new[]{less,more,zoomOut,zoomIn})details.SetToolTip(b,b.AccessibleName);
 
@@ -115,13 +121,15 @@ partial class ConsoleWindow {
   Activated+=(_,_)=>receiverStatus.RefreshMotion();
   Deactivate+=(_,_)=>receiverStatus.RefreshMotion();
   Resize+=(_,_)=>receiverStatus.RefreshMotion();
+  foreach(var resizeCombo in new[]{receiver,favorites,profile,bandwidth})
+   resizeCombo.DropDownClosed+=(_,_)=>BeginInvoke(()=>{if(!IsDisposed&&!drawerTimer.Enabled&&deskLayoutDeferred)CommitSettledDeskLayout();});
   Install(sourceDeck,()=>{
-   RowOf(sourceDeck,SourcePickerY,SourcePickerH,(receiver,0));
-   RowOf(sourceDeck,SourceStatusY,SourceStatusH,(receiverStatus,0));
-   RowOf(sourceDeck,DeckActionsY,DeckActionsH,(link,130),(prior,92),(info,54));
-   if(custom.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(custom,0));
-   else if(profile.Visible)RowOf(sourceDeck,SourceInputY,SourceInputH,(profile,0));
-   else RowOf(sourceDeck,SourceInputY,SourceInputH,(bandwidth,0),(zoomOut,39),(zoomIn,39));
+   RowWithin(sourceDeck,SourceRowWidth,SourcePickerY,SourcePickerH,(receiver,0));
+   RowWithin(sourceDeck,SourceRowWidth,SourceStatusY,SourceStatusH,(receiverStatus,0));
+   RowWithin(sourceDeck,SourceRowWidth,DeckActionsY,DeckActionsH,(link,130),(prior,92),(info,54));
+   if(custom.Visible)RowWithin(sourceDeck,SourceRowWidth,SourceInputY,SourceInputH,(custom,0));
+   else if(profile.Visible)RowWithin(sourceDeck,SourceRowWidth,SourceInputY,SourceInputH,(profile,0));
+   else RowWithin(sourceDeck,SourceRowWidth,SourceInputY,SourceInputH,(bandwidth,0),(zoomOut,39),(zoomIn,39));
   },receiver,receiverStatus,link,prior,info,custom,profile,bandwidth,zoomOut,zoomIn);
   // Profile and URL use their own line; spectrum view controls stay usable in a second position.
   void RouteChanged(){
@@ -139,8 +147,8 @@ partial class ConsoleWindow {
   memoryDeck.Margin=new Padding(0,0,0,8);
   layout.Controls.Add(memoryDeck,0,2);
   Install(memoryDeck,()=>{
-   if(bandwidth.Parent==memoryDeck)RowOf(memoryDeck,8,34,(favorites,0),(save,93),(remove,78),(scanButton,116),(bandwidth,97),(zoomOut,34),(zoomIn,34));
-   else RowOf(memoryDeck,8,34,(favorites,0),(save,105),(remove,82),(scanButton,126));
+   if(bandwidth.Parent==memoryDeck)RowWithin(memoryDeck,SettledControlWidth,8,34,(favorites,0),(save,93),(remove,78),(scanButton,116),(bandwidth,settledControlsWide?123:97),(zoomOut,34),(zoomIn,34));
+   else RowWithin(memoryDeck,SettledControlWidth,8,34,(favorites,0),(save,105),(remove,82),(scanButton,126));
   },favorites,save,remove,scanButton);
   memoryDeck.Paint+=(_,e)=>DrawInset(e.Graphics,memoryDeck);
 
@@ -159,10 +167,10 @@ partial class ConsoleWindow {
    Plate(e.Graphics,$"{volume.Value:00}",PlateType,new Rectangle(Px(54),Px(24),Px(46),Px(17)),Active);
   };
   Install(monitorDeck,()=>{
-   RowOf(monitorDeck,9,34,(audioRail,110),(mute,60),(rec,120),(tapes,86),(images,104));
+   RowOf(monitorDeck,9,34,(audioRail,110),(mute,54),(rec,104),(tapes,74),(deskLibrary,82),(deskMorse,82),(deskImages,82));
    Set(audioRail,audioRail.Left,Px(1),Px(110),Px(51));
    Set(audioWheel,0,Px(1),Px(49),Px(49));
-  },audioRail,mute,rec,tapes,images);
+  },audioRail,mute,rec,tapes,deskLibrary,deskMorse,deskImages);
   monitorDeck.Paint+=(_,e)=>DrawMonitor(e.Graphics);
 
   footerDeck.BackColor=Ink;footerDeck.Dock=DockStyle.Bottom;footerDeck.Height=Px(40);
@@ -196,13 +204,19 @@ partial class ConsoleWindow {
     var padding=new Padding(Px(22),Px(10),Px(22),Px(8));
     if(chassis.Padding!=padding)chassis.Padding=padding;
     int target=Math.Clamp((int)(chassis.ClientSize.Width*.285),Px(350),Px(560));
-    if(chassis.ColumnStyles[1].Width!=target)chassis.ColumnStyles[1].Width=target;
+    nominalBayWidth=target;
+    if(tuningSplit is not null){
+     int tuneWidth=Math.Max(Px(280),(int)Math.Round((chassis.ClientSize.Width-padding.Horizontal-target)*.47));
+     if(tuningSplit.ColumnStyles[0].Width!=tuneWidth)tuningSplit.ColumnStyles[0].Width=tuneWidth;
+    }
     for(int i=0;i<ChassisRows.Length;i++){
      if(ChassisRows[i]==0)continue;
      float want=Px(ChassisRows[i]);
      if(chassis.RowStyles[i].Height!=want)chassis.RowStyles[i].Height=want;
     }
+    LayoutDeskWidth();
    }finally{chassis.ResumeLayout(true);}
+   PlaceDeskFaces();
    foreach(var (arrange,_) in instruments.Values)arrange();
    int fh=Px(40);
    if(footerDeck.Height!=fh)footerDeck.Height=fh;
@@ -215,11 +229,16 @@ partial class ConsoleWindow {
   if(w<=0||h<=0)return;
   if(c is ComboBox box){int natural=box.PreferredHeight;y+=Math.Max(0,(h-natural)/2);h=natural;}
   else if(c is TextBox input&&input.AutoSize){int natural=input.PreferredHeight;y+=Math.Max(0,(h-natural)/2);h=natural;}
-  c.SetBounds(x,y,w,h);
+  var next=new Rectangle(x,y,w,h);
+  var old=c.Bounds;
+  if(old==next)return;
+  c.Bounds=next;
+  if(c is ComboBox&&c.Visible&&!next.Contains(old))c.Parent?.Invalidate(old);
  }
- void RowOf(Panel p,int top,int height,params (Control item,int width)[] items){
+ void RowOf(Panel p,int top,int height,params (Control item,int width)[] items)=>RowWithin(p,p.ClientSize.Width,top,height,items);
+ void RowWithin(Panel p,int rowWidth,int top,int height,params (Control item,int width)[] items){
   int x=Px(12),gap=Px(6),h=Px(height),y=Px(top);
-  int free=(p.ClientSize.Width-2*x-gap*(items.Length-1)-items.Where(v=>v.width!=0).Sum(v=>Px(v.width)))/Math.Max(1,items.Count(v=>v.width==0));
+  int free=(Math.Min(rowWidth,p.ClientSize.Width)-2*x-gap*(items.Length-1)-items.Where(v=>v.width!=0).Sum(v=>Px(v.width)))/Math.Max(1,items.Count(v=>v.width==0));
   foreach(var (item,width) in items){
    if(item.Parent!=p)continue;
    int w=width==0?Math.Max(1,free):Px(width);
@@ -388,8 +407,8 @@ partial class ConsoleWindow {
  }
  void DrawMonitor(Graphics g){
   DrawInset(g,monitorDeck);
-  int w=monitorDeck.Width;
-  if(w>Px(670)){
+  int w=Math.Min(DockedConsoleWidth,monitorDeck.Width);
+  if(w>deskImages.Right+Px(158)){
    Line(g,Rule,w-Px(139),Px(10),w-Px(139),Px(39));
    Type(g,$"{Span/1000:0.#} kHz span",ReadoutUi,new Rectangle(w-Px(126),Px(7),Px(111),Px(36)),MeterBlue,TextFormatFlags.Right|TextFormatFlags.VerticalCenter);
   }
@@ -469,14 +488,52 @@ partial class ConsoleWindow {
   canvas.Save(path,ImageFormat.Png);
  }
 
- // Keep the native dropdown behavior and keyboard navigation, but paint our own arrow cap.
+ // Keep the native popup, selected item, type-ahead, and accessibility object.
+ // Only the closed face is drawn by WinForms in a single buffered paint.
  sealed class PanelCombo : ComboBox {
-  protected override void WndProc(ref Message m){
-   base.WndProc(ref m);
-   if(m.Msg is not (0x000F or 0x0317 or 0x0318)||!IsHandleCreated||ClientSize.Width<24)return;
-   if(m.Msg!=0x000F&&m.WParam==IntPtr.Zero)return;
-   using var g=m.Msg==0x000F?CreateGraphics():Graphics.FromHdc(m.WParam);
-   PaintGlassComboCap(g,ClientSize,DeviceDpi,Enabled);
+  const ControlStyles ClosedFaceStyles=ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|
+   ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw;
+  bool hover;
+  public PanelCombo(){
+   DropDownStyle=ComboBoxStyle.DropDownList;
+   FlatStyle=FlatStyle.Standard;
+   DropDownStyleChanged+=(_,_)=>SyncFace();
+   SyncFace();
+  }
+  void SyncFace(){
+   SetStyle(ClosedFaceStyles,DropDownStyle==ComboBoxStyle.DropDownList&&!SystemInformation.HighContrast);
+   if(IsHandleCreated)Invalidate(true);
+  }
+  protected override void OnSystemColorsChanged(EventArgs e){base.OnSystemColorsChanged(e);SyncFace();if(IsHandleCreated)UseDarkChrome(this);}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);Invalidate();}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=false;Invalidate();}
+  protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+  protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+  protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Invalidate();}
+  protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Invalidate();}
+  protected override void OnTextChanged(EventArgs e){base.OnTextChanged(e);Invalidate();}
+  protected override void OnDropDown(EventArgs e){base.OnDropDown(e);Invalidate();}
+  protected override void OnDropDownClosed(EventArgs e){base.OnDropDownClosed(e);Invalidate();}
+
+  protected override void OnPaint(PaintEventArgs e){
+   if(!GetStyle(ControlStyles.UserPaint)){base.OnPaint(e);return;}
+   var g=e.Graphics;
+   using(var paint=new SolidBrush(Enabled?ControlInk:Surface))g.FillRectangle(paint,ClientRectangle);
+   int gap=Math.Max(2,(int)Math.Round(7*DeviceDpi/96d));
+   int cap=ComboCapWidth(DeviceDpi);
+   var valueArea=new Rectangle(gap,1,Math.Max(0,Width-cap-2*gap),Math.Max(0,Height-2));
+   Type(g,SelectedItem is { } item?GetItemText(item)??"":Text,SmallUi,valueArea,Enabled?Paper:Dim,TextFormatFlags.VerticalCenter);
+   PaintGlassComboCap(g,ClientSize,DeviceDpi,Enabled,Enabled&&(hover||Focused||DroppedDown),DroppedDown);
+  }
+  internal void VerifyClosedFace(){
+   if(SystemInformation.HighContrast||!Visible||Width<40||Height<9)return;
+   using var picture=new Bitmap(Width,Height);
+   DrawToBitmap(picture,ClientRectangle);
+   var body=picture.GetPixel(3,Height/2);
+   var cap=picture.GetPixel(Width-4,4);
+   if(body.ToArgb()!=(Enabled?ControlInk:Surface).ToArgb()||cap.R>120||cap.G>135||cap.B>155)
+    throw new InvalidOperationException("The closed selector is not using the complete dark face.");
   }
  }
 }

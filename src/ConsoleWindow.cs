@@ -15,7 +15,7 @@ internal static class Program {
    ApplicationConfiguration.Initialize();
    using var window=new ConsoleWindow();
    using var timer=new System.Windows.Forms.Timer { Interval=750 };
-   if(check){timer.Tick+=async(_,_)=>{timer.Stop();window.VerifyLayout();window.VerifyReceiverPreferences();await window.VerifyReceiverSwitch();await window.VerifyOnAirClick();await window.VerifyCloseTransitions();await window.VerifyListeningSetups();window.VerifyImageDesk();window.VerifyDeskSettings();window.Close();};window.Shown+=(_,_)=>timer.Start();}
+   if(check){timer.Tick+=async(_,_)=>{timer.Stop();window.VerifyLayout();window.VerifyReceiverPreferences();await window.VerifyReceiverSwitch();await window.VerifyOnAirClick();await window.VerifyCloseTransitions();await window.VerifyListeningSetups();window.VerifySignalDesk();window.VerifyDeskSettings();window.Close();};window.Shown+=(_,_)=>timer.Start();}
    Application.Run(window);return 0;
   }catch(Exception ex){
    if(check){Console.Error.WriteLine(ex);if(Environment.GetEnvironmentVariable("UNDERCROFT_SMOKE_LOG") is {Length:>0} file)File.WriteAllText(file,ex.ToString());}
@@ -65,6 +65,7 @@ sealed partial class ConsoleWindow : Form {
  bool invalidTuneNotice;
 
  public ConsoleWindow(){
+  SetStyle(ControlStyles.OptimizedDoubleBuffer|ControlStyles.AllPaintingInWmPaint,true);
   var p=Read(out bool rewritePreferences);
   presets=Catalog.FillFavorites(p.Favorites,p.FavoritesSeeded);
   using(var icon=typeof(ConsoleWindow).Assembly.GetManifestResourceStream("ReceiverIcon")){if(icon is not null){using var art=new Icon(icon);Icon=(Icon)art.Clone();}}
@@ -80,7 +81,7 @@ sealed partial class ConsoleWindow : Form {
   mode.SelectedItem=p.Mode; if(mode.SelectedIndex<0) mode.SelectedIndex=0;
   activeMode=(string)mode.SelectedItem!;
   tuned=p.Khz;NormalizeReceiverDial(); dial.Text=Format(tuned); volume.Value=Math.Clamp(p.Volume,0,100);
-  FavoritesRefresh(); Recenter(); PaintState("Ready. Choose a receiver and connect.");
+  FavoritesRefresh(); Recenter(); PaintState("Ready.");
   link.Click+=(_,_)=>connectionAction=StartOrStopReceiver();
   receiver.SelectionChangeCommitted+=(_,_)=>{
    var before=CurrentReceiver();var choice=receiver.SelectedItem as ReceiverEntry;
@@ -101,7 +102,7 @@ sealed partial class ConsoleWindow : Form {
   custom.KeyDown+=async (_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(radio is null)await Toggle();}};
   dial.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;ReadDial();}};
   go.Click+=(_,_)=>ReadDial();
-  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();var selected=ReceiverCapabilities.Mode(Protocol,(string)mode.SelectedItem!);if(!Equals(mode.SelectedItem,selected)){mode.SelectedItem=selected;return;}activeMode=selected;UpdateReceiverStrip();radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
+  mode.SelectedIndexChanged+=(_,_)=>{ResetOnAirSignal();var selected=ReceiverCapabilities.Mode(Protocol,(string)mode.SelectedItem!);if(!Equals(mode.SelectedItem,selected)){mode.SelectedItem=selected;return;}if(activeMode!=selected)CwSourceChanged("Receive mode changed");activeMode=selected;UpdateReceiverStrip();radio?.SetMode(activeMode);radio?.SetBandwidth(Bandwidth);UpdatePassband();if(!scanning)Persist();};
   favorites.SelectionChangeCommitted+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i>=0){var preset=presets[i];ApplyDial(new(preset.Khz,preset.Mode));}};
   save.Click+=(_,_)=>AddFavorite();
   remove.Click+=(_,_)=>{var i=favorites.SelectedIndex-1;if(i<0)return;presets.RemoveAt(i);FavoritesRefresh();Persist();};
@@ -115,7 +116,7 @@ sealed partial class ConsoleWindow : Form {
    else if(e.Control&&e.KeyCode==Keys.L){dial.Focus();dial.SelectAll();e.SuppressKeyPress=true;}
    if(e.Control&&e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;if(link.Enabled)link.PerformClick();}
    if(e.Control&&e.KeyCode==Keys.B){SwapDial();e.SuppressKeyPress=true;}
-   if(e.Control&&e.KeyCode==Keys.J){if(!busy){side.SelectedIndex=3;logNote.Focus();}e.SuppressKeyPress=true;}
+   if(e.Control&&e.KeyCode==Keys.J){if(!busy){SelectDesk(DeskPage.Library);side.SelectedIndex=3;logNote.Focus();}e.SuppressKeyPress=true;}
    if(e.Control&&e.KeyCode==Keys.R){if(rec.Enabled)Record();e.SuppressKeyPress=true;}
    if(e.Control&&e.KeyCode==Keys.Oemcomma){e.SuppressKeyPress=true;ShowDeskSettings();}
    if(e.Control&&e.Shift&&e.KeyCode==Keys.C){e.SuppressKeyPress=true;CopyTuning();}};
@@ -209,7 +210,7 @@ sealed partial class ConsoleWindow : Form {
  }
  static void Style(Control c,int width,string label){
   c.Width=width;c.ForeColor=Paper;c.BackColor=ControlInk;c.Margin=new Padding(0,4,8,0);c.AccessibleName=label;
-  if(c is ComboBox combo){combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.FlatStyle=FlatStyle.Flat;DesignCombo(combo);}
+  if(c is ComboBox combo){combo.DropDownStyle=ComboBoxStyle.DropDownList;combo.FlatStyle=c is PanelCombo?FlatStyle.Standard:FlatStyle.Flat;DesignCombo(combo);}
   if(c is TextBox box)box.BorderStyle=BorderStyle.FixedSingle;
   if(c is ComboBox||c is TrackBar)c.HandleCreated+=(_,_)=>UseDarkChrome(c);
  }
@@ -246,7 +247,7 @@ sealed partial class ConsoleWindow : Form {
   if(radio?.IsWeb==true&&radio.ProfileSpan>0&&Math.Abs(kHz*1000-radio.ProfileCenter)>radio.ProfileSpan/2){
    PaintState("Outside this receiver profile. Choose another OpenWebRX profile.");dial.Text=Format(tuned);return;
   }
-  if(Math.Abs(tuned-kHz)>.001)imageDecoder?.SourceChanged("Frequency changed");
+  if(Math.Abs(tuned-kHz)>.001){imageDecoder?.SourceChanged("Frequency changed");CwSourceChanged("Frequency changed");}
   ResetOnAirSignal();
   tuned=Math.Round(kHz,3);dial.Text=Format(tuned);UpdateReceiverStrip();radio?.SetFrequency(tuned*1000);
   if(center||Math.Abs(tuned*1000-spectrum.Center)>Span*.43)Recenter();
@@ -260,6 +261,7 @@ sealed partial class ConsoleWindow : Form {
    ?Math.Clamp(tuned*1000,radio.ProfileCenter-radio.ProfileSpan/2+half,radio.ProfileCenter+radio.ProfileSpan/2-half)
    :Math.Clamp(tuned*1000,half,ReceiverCapabilities.Range(Protocol).Max*1000-half);
   spectrum.SetView(center,Span,tuned*1000);
+  UpdateScopeNotice(connectedReceiver??ValidatedTarget(),receiverStateReason);
   UpdatePassband();radio?.SetWaterfallView(zoom,spectrum.Center,Span);
   monitorDeck.Invalidate();
  }
@@ -300,6 +302,7 @@ sealed partial class ConsoleWindow : Form {
    if(status.ForeColor==Red){status.Text=rx is null?"Enter a receiver address.":"Receiver address ready.";status.ForeColor=Dim;}
   }
   var issue=receiverStateReason;
+  UpdateScopeNotice(rx,issue);
   string brief=issue?.Contains("full",StringComparison.OrdinalIgnoreCase)==true||issue?.Contains("busy",StringComparison.OrdinalIgnoreCase)==true
    ?"Receiver full or busy · try another":issue?.Contains("audio stalled",StringComparison.OrdinalIgnoreCase)==true
    ?"Audio stalled · try reconnecting":issue??"";
@@ -335,6 +338,10 @@ sealed partial class ConsoleWindow : Form {
   }
   receiverStatus.ForeColor=issue is not null?Red:Dim;
  }
+ void UpdateScopeNotice(ReceiverEntry? rx,string? issue)=>spectrum.SetNotice(ScopeNotice.For(
+  busy,disconnecting,startCancellation?.IsCancellationRequested==true,radio?.IsConnected==true,
+  rx is null?null:ShortReceiverName(rx),rx?.Protocol=="WebSDR",
+  tuned.ToString("#,0.###",CultureInfo.InvariantCulture)+" kHz "+activeMode,issue));
  static string RouteIdentity(ReceiverEntry r)=>r.Protocol+" "+RxKey(r);
  void ClearReceiverNotice(){fault=receiverStateReason=receiverStateOwner=null;}
  void SetReceiverNotice(string? reason,ReceiverEntry? receiver){fault=receiverStateReason=reason;receiverStateOwner=receiver is null?null:RouteIdentity(receiver);}
@@ -376,7 +383,7 @@ sealed partial class ConsoleWindow : Form {
   client.DemodulatedAudio+=pcm=>{
    if(!ReferenceEquals(Volatile.Read(ref radio),client))return;
    if(spectrum.AudioOnly)activity.Observe(pcm,Environment.TickCount64);
-   if(client.SampleRate==Undercroft.Images.AudioTones.Rate)Volatile.Read(ref imageDecoder)?.Receive(pcm);
+   if(client.SampleRate==Undercroft.Images.AudioTones.Rate){Volatile.Read(ref imageDecoder)?.Receive(pcm);Volatile.Read(ref cwDesk)?.Receive(pcm); }
   };
   ObserveRfMeter(client);
   string? receiverInfo=null;
@@ -427,12 +434,12 @@ sealed partial class ConsoleWindow : Form {
    try{await client.DisposeAsync();}catch{}
   }finally{
    startCancellation=null;busy=false;
-   PaintState(cancellation.IsCancellationRequested?"Connection cancelled.":fault??receiverInfo??"Listening to "+uri.Authority);
+   PaintState(cancellation.IsCancellationRequested?"Connection cancelled.":fault??(radio?.IsConnected==true?(receiverInfo??"Listening to "+uri.Authority):"Receiver did not connect."));
    CompleteClose();
   }
  }
  async Task FinishRemoteDisconnect(RadioSession client){
-  imageDecoder?.SourceChanged("Receiver disconnected");
+  imageDecoder?.SourceChanged("Receiver disconnected");CwSourceChanged("Receiver disconnected");
   var tape=capture;
   string message=tape is null?fault??"Disconnected.":(fault??"Connection ended.")+" Partial WAV saved in Airchecks.";
   radio=null;connectedReceiver=null;tickerReceiverNote=null;capture=null;busy=disconnecting=true;
@@ -444,7 +451,7 @@ sealed partial class ConsoleWindow : Form {
  async Task Disconnect(){
   StopScan();profile.Visible=false;meter.Text="RX  — dBm";var client=radio;if(client is null)return;
   if(capture is not null) FinishRecording();
-  imageDecoder?.SourceChanged("Receiver disconnected");radio=null;connectedReceiver=null;tickerReceiverNote=null;ClearReceiverNotice();busy=disconnecting=true;PaintState("Disconnecting…");
+  imageDecoder?.SourceChanged("Receiver disconnected");CwSourceChanged("Receiver disconnected");radio=null;connectedReceiver=null;tickerReceiverNote=null;ClearReceiverNotice();busy=disconnecting=true;PaintState("Disconnecting…");
   try{await client.DisposeAsync();}catch{}
   finally{busy=disconnecting=false;spectrum.AudioOnly=false;spectrum.Clear();PaintState("Disconnected. Your frequency is saved.");CompleteClose();}
  }
@@ -486,6 +493,12 @@ sealed partial class Spectrum : Control {
  readonly int[] palette=Enumerable.Range(0,256).Select(ColorFor).ToArray();
  byte[]? line;
  PointF[] tracePoints=Array.Empty<PointF>();
+ ScopeNotice notice=ScopeNotice.For(false,false,false,false,null,false,"",null);
+ internal void SetNotice(ScopeNotice next){
+  if(notice==next)return;
+  notice=next;AccessibleDescription=next.Title+". "+next.Detail;
+  Invalidate();
+ }
  [System.ComponentModel.DesignerSerializationVisibilityAttribute(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
  public bool AudioOnly{
   get=>Volatile.Read(ref audioOnly);
@@ -529,7 +542,8 @@ sealed partial class Spectrum : Control {
  protected override void OnPaint(PaintEventArgs e){
   var g=e.Graphics;g.Clear(BackColor);
   if(Width<=1||Height<=1)return;
-  if(AudioOnly&&line is null){DrawBeacon(g);return;}
+  var line=notice.IsReceiving?this.line:null;
+  if(notice.IsReceiving&&AudioOnly&&line is null){DrawBeacon(g);return;}
   int ruler=Math.Min(Height,Ruler*DeviceDpi/96),scope=Math.Min(Math.Max(0,Height-ruler),Scope*DeviceDpi/96),start=ruler+scope;
   if(line!=null&&Height>start){
    g.InterpolationMode=InterpolationMode.NearestNeighbor;
@@ -564,9 +578,9 @@ sealed partial class Spectrum : Control {
    var badge=new Rectangle(cx-badgeW/2,cy-badgeH/2,badgeW,badgeH);
    if(badge.Height>Height-2*ruler)return;
    ConsoleWindow.Rounded(g,badge,Color.FromArgb(15,29,45),6);
-   const TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter;
-   TextRenderer.DrawText(g,"NO RECEIVER CONNECTED",badgeFont,new Rectangle(badge.X+8,badge.Y+6,badge.Width-16,badge.Height/2),ConsoleWindow.MeterBlue,flags);
-   TextRenderer.DrawText(g,"Select a receiver in the library or connect above.",detailFont,new Rectangle(badge.X+8,cy+4,badge.Width-16,badge.Height/2-8),ConsoleWindow.Dim,flags);
+   const TextFormatFlags flags=TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix;
+   TextRenderer.DrawText(g,notice.Title,badgeFont,new Rectangle(badge.X+8,badge.Y+6,badge.Width-16,badge.Height/2),ConsoleWindow.MeterBlue,flags);
+   TextRenderer.DrawText(g,notice.Detail,detailFont,new Rectangle(badge.X+8,cy+4,badge.Width-16,badge.Height/2-8),ConsoleWindow.Dim,flags);
    return;
   }
   float c=(float)((Carrier-Center)/Math.Max(1,Span)+.5)*Width;
@@ -587,6 +601,7 @@ sealed partial class Spectrum : Control {
   }
  }
  internal void VerifyBuffer(){
+  ScopeNotice.Verify();
   Clear();
   try{
    var samples=new byte[W];Array.Fill(samples,(byte)135);Push(samples);

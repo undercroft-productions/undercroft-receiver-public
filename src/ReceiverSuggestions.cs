@@ -1,8 +1,9 @@
 partial class ConsoleWindow {
- readonly Label recommendationHint=new(), onAirActionStatus=new();
+ readonly Label recommendationHint=new(), programmeHint=new(), onAirActionStatus=new();
  readonly Button hearHere=ButtonFor("Listen here");
  Task? onAirAction;
- readonly Button recommendedListen=ButtonFor("Try receiver"),alternateListen=ButtonFor("Try another RX");
+ readonly Button recommendedListen=ButtonFor("Try receiver");
+ ReceiverEntry? offeredReceiver,shownOnAirDestination;
  Broadcast? onAirAttempt;
  ReceiverEntry? onAirAttemptReceiver;
  RadioSession? onAirEvidenceSession;
@@ -26,44 +27,61 @@ partial class ConsoleWindow {
  Broadcast? SelectedBroadcast=>scheduleList.SelectedIndex>=0&&scheduleList.SelectedIndex<visibleBroadcasts.Count?
   visibleBroadcasts[scheduleList.SelectedIndex]:null;
  ReceiverSuggestions.Suggestion? Suggest(Broadcast b)=>ReceiverSuggestions.For(b,localReceivers.Concat(directory),pinned,hfcc);
- ReceiverEntry? AlternateFor(Broadcast b,ReceiverSuggestions.Suggestion? hint){
-  var avoid=Equals(b,onAirAttempt)?onAirAttemptReceiver:CurrentReceiver();
+ ReceiverEntry OnAirDestination()=>radio?.IsConnected==true&&connectedReceiver is { } active?active:CurrentReceiver();
+ static bool SameOnAirDestination(ReceiverEntry a,ReceiverEntry b)=>
+  RxKey(a).Equals(RxKey(b),StringComparison.OrdinalIgnoreCase);
+ ReceiverEntry? NextOnAirDestination(Broadcast b,ReceiverSuggestions.Suggestion? hint,ReceiverEntry here,ReceiverEntry? failed){
   bool Usable(ReceiverEntry? r)=>r is not null&&r.Protocol is ("KiwiSDR" or "OpenWebRX")&&
-   (r.Protocol!="KiwiSDR"||b.Khz<=30000)&&
-   (avoid is null||!RxKey(r).Equals(RxKey(avoid),StringComparison.OrdinalIgnoreCase));
+   ReceiverCapabilities.Accepts(r.Protocol,b.Khz)&&!SameOnAirDestination(r,here)&&
+   (failed is null||!SameOnAirDestination(r,failed));
   if(hint?.Receiver is {} first&&Usable(first))return first;
   if(hint?.Alternate is {} second&&Usable(second))return second;
   return localReceivers.Concat(directory).Where(r=>Usable(r)).OrderBy(r=>r.Distance).FirstOrDefault();
  }
  void ShowRecommendation(){
   var b=SelectedBroadcast;
+  var here=OnAirDestination();
+  shownOnAirDestination=here;
   var pick=b is null?null:Suggest(b);
-  var alternate=b is null?null:AlternateFor(b,pick);
+  var failed=b is not null&&Equals(b,onAirAttempt)&&onAirFailure is not null?onAirAttemptReceiver:null;
+  offeredReceiver=b is null?null:NextOnAirDestination(b,pick,here,failed);
   hearHere.Enabled=b is not null;
   clearest.Enabled=b is not null&&!probingClear;
-  recommendedListen.Enabled=pick is not null;
-  alternateListen.Enabled=alternate is not null;
+  recommendedListen.Visible=offeredReceiver is not null;
+  recommendedListen.Enabled=offeredReceiver is not null;
+  recommendedListen.Text=failed is null?"Switch receiver":"Try alternative";
+  hearHere.AccessibleDescription=b is null?"Select a scheduled listing first.":"Listen using "+here.Name+".";
+  details.SetToolTip(hearHere,hearHere.AccessibleDescription);
+  var picked=offeredReceiver is { } offered&&pick is not null&&SameOnAirDestination(offered,pick.Receiver);
+  string route=offeredReceiver is { } next?
+   $"{(failed is null?(picked?"Suggested":"Other receiver"):"Alternative")}: {ShortReceiverName(next)}":
+   loadingHfcc?"Looking up the transmitter…":"";
+  if(offeredReceiver is not null){
+   recommendedListen.AccessibleDescription="Switch to "+offeredReceiver.Name+" and try the listed frequency.";
+   details.SetToolTip(recommendedListen,recommendedListen.AccessibleDescription);
+  }
   string guide=b is not null&&Programme(b) is { } show
    ?(show.Title is { } title?$"Scheduled program: {title}":show.Detail):"";
   string timing=b is null?"":$"{ListingAt(b).Label} · {b.Hours} UTC";
-  string route=pick is null?(loadingHfcc?"Looking up the transmitter…":"Choose a receiver manually."):
-   $"Try {ShortReceiverName(pick.Receiver)}";
+  // Keep the programme caption bounded; a long title must not push out the route names.
+  programmeHint.Text=b is null?"":string.Join(" · ",new[]{timing,guide}.Where(x=>x.Length>0));
+  programmeHint.AccessibleDescription=programmeHint.Text;
+  details.SetToolTip(programmeHint,programmeHint.Text);
   recommendationHint.Text=b is null?"Select a listing to see its airtime and receiver options.":
-   timing+"\n"+(guide.Length>0?guide:route);
-  var full=string.Join("\n",new[]{recommendationHint.Text,guide.Length>0?route:"",pick?.Reason??"",
-   alternate is null?"":"Alternate: "+ShortReceiverName(alternate),
+   string.Join("\n",new[]{"Listen here: "+ShortReceiverName(here),route}.Where(x=>x.Length>0));
+  var full=string.Join("\n",new[]{recommendationHint.Text,programmeHint.Text,picked?pick!.Reason:"",
    "Listed airtimes and signal detection do not verify the program."}.Where(x=>x.Length>0));
   recommendationHint.AccessibleDescription=full;
-  details.SetToolTip(alternateListen,alternate is null?"No alternate receiver available.":"Try "+alternate.Name+" without automatically switching again.");
   details.SetToolTip(recommendationHint,full);
   RefreshOnAirEvidence();
  }
- async Task ListenRecommended(bool alternate=false){
-  var b=SelectedBroadcast;
-  if(b is null)return;
-  var pick=Suggest(b);
-  var rx=alternate?AlternateFor(b,pick):pick?.Receiver;
-  if(rx is not null)await ListenScheduleRow(b,rx);
+ async Task ListenRecommended(){
+  if(SelectedBroadcast is not { } b||offeredReceiver is not { } rx)return;
+  // Use exactly the destination shown in the summary, not a second ranking on click.
+  if(SameOnAirDestination(rx,OnAirDestination())){
+   ShowRecommendation();return;
+  }
+  await ListenScheduleRow(b,rx);
  }
  void SetOnAirEvidence(string text){
   if(onAirActionStatus.Text==text)return;
@@ -71,6 +89,10 @@ partial class ConsoleWindow {
  }
  void RefreshOnAirEvidence(){
   var b=SelectedBroadcast;
+  if(b is not null&&scheduleList.Visible&&!busy&&
+     (shownOnAirDestination is null||!SameOnAirDestination(shownOnAirDestination,OnAirDestination()))){
+   ShowRecommendation();return;
+  }
   if(probingClear&&!Equals(b,onAirAttempt))return;
   if(b is not null&&Equals(lastComparisonStation,b)&&comparisonNote is not null){SetOnAirEvidence(comparisonNote);return;}
   if(b is null){SetOnAirEvidence("");return;}
@@ -122,14 +144,14 @@ partial class ConsoleWindow {
  void ObserveOnAirFault(RadioSession client,string reason){
   if(ReferenceEquals(client,onAirEvidenceSession)&&SelectedBroadcast is { } b&&Equals(b,onAirAttempt)&&
      Math.Abs(b.Khz-tuned)<.001&&ReceiverSuggestions.Mode(b)==activeMode){
-   onAirFailure=ReceiverFailure(reason);ResetOnAirSignal();RefreshOnAirEvidence();
+   onAirFailure=ReceiverFailure(reason);ResetOnAirSignal();ShowRecommendation();
   }
  }
  static string ReceiverFailure(string reason){
   bool full=reason.Contains("receiver busy",StringComparison.OrdinalIgnoreCase)||
    reason.Contains("all public channels",StringComparison.OrdinalIgnoreCase)||
    reason.Contains("server is full",StringComparison.OrdinalIgnoreCase);
-  return full?"Receiver busy or unavailable · try another RX":"Receiver did not tune · "+reason;
+  return full?"Receiver busy or unavailable":"Receiver did not tune · "+reason;
  }
  public async Task VerifyOnAirClick(){
   if(Environment.GetEnvironmentVariable("UNDERCROFT_SMOKE_RX") is not { Length:>0 } fixture)return;
@@ -142,6 +164,14 @@ partial class ConsoleWindow {
    throw new InvalidOperationException("On Air RF contrast or busy-state checks failed.");
   var wrmi=new Broadcast(9395,"0000-2400","","USA","WRMI","E","NAm");
   var utility=new Broadcast(8933,"0000-2400","","USA","New York Radio","E","NAO");
+  var primary=new ReceiverEntry("Current receiver",fixture,"KiwiSDR","Test");
+  var suggested=new ReceiverEntry("Suggested receiver","http://127.0.0.1:61001","KiwiSDR","Test");
+  var alternative=new ReceiverEntry("Alternative receiver","http://127.0.0.1:61002","KiwiSDR","Test");
+  var suggestion=new ReceiverSuggestions.Suggestion(suggested,"fixture",alternative);
+  if(NextOnAirDestination(wrmi,suggestion,primary,null)!=suggested||
+     NextOnAirDestination(wrmi,suggestion,suggested,null)!=alternative||
+     NextOnAirDestination(wrmi,suggestion,primary,suggested)!=alternative)
+   throw new InvalidOperationException("On Air duplicated the active or failed destination.");
   selectedRoute=new ReceiverEntry("Loopback test",fixture,"KiwiSDR","Test");
   schedules=new(){wrmi,utility};
   side.SelectedIndex=2;
@@ -155,6 +185,9 @@ partial class ConsoleWindow {
    await (onAirAction??throw new InvalidOperationException("Busy fixture click did not execute.")).WaitAsync(TimeSpan.FromSeconds(10));
    if(radio is not null||busy||!link.Enabled||logNote.Text!=noteBeforeBusy||!onAirActionStatus.Text.StartsWith("Receiver busy",StringComparison.Ordinal))
     throw new InvalidOperationException("On Air did not recover to a retryable busy state: "+onAirActionStatus.Text);
+   if(offeredReceiver is { } retry&&(SameOnAirDestination(retry,selectedRoute!)||
+      !recommendationHint.Text.Contains("Alternative: "+ShortReceiverName(retry),StringComparison.Ordinal)))
+    throw new InvalidOperationException("On Air did not name a distinct recovery destination.");
   }finally{await SetFixture("none");}
   onAirAction=null;
   hearHere.PerformClick();
@@ -186,6 +219,23 @@ partial class ConsoleWindow {
   if(tuned!=9395||activeMode!="AM"||!logNote.Text.Contains("WRMI",StringComparison.Ordinal))
    throw new InvalidOperationException("Presets did not tune or fill the logbook label after a rejected preset.");
   memoryFind.Clear();
+  side.SelectedIndex=3;
+  var originalEntries=entries;
+  try{
+   entries=new(){
+    new(DateTimeOffset.UtcNow,9300,"AM","Fixture","Note only"),
+    new(DateTimeOffset.UtcNow,9400,"AM","Fixture","Recording","missing-fixture.wav")};
+   RenderLog();
+   if(logPlayback.Enabled)throw new InvalidOperationException("Logbook action enabled without a selection.");
+   logList.SelectedIndex=0;
+   if(!logPlayback.Enabled||logPlayback.Text!="Tune to catch")throw new InvalidOperationException("Note action is mislabeled.");
+   logPlayback.PerformClick();
+   if(tuned!=9300)throw new InvalidOperationException("Logbook note did not retune.");
+   logList.SelectedIndex=1;
+   if(logPlayback.Text!="Play WAV")throw new InvalidOperationException("Recording action is mislabeled.");
+   logPlayback.PerformClick();
+   if(tuned!=9300)throw new InvalidOperationException("Logbook recording changed the dial.");
+  }finally{entries=originalEntries;RenderLog();}
   await Disconnect();
   if(Environment.GetEnvironmentVariable("UNDERCROFT_SMOKE_LOG") is {Length:>0} log)
    File.WriteAllText(log,"PASS: On Air busy rejection and retry, AM/USB retune, and preset/logbook integrity verified.");
@@ -193,7 +243,9 @@ partial class ConsoleWindow {
  async Task ListenHere(){
   var b=SelectedBroadcast;
   if(b is null){onAirActionStatus.Text="Select a station first.";return;}
-  await ListenScheduleRow(b,CurrentReceiver());
+  var here=OnAirDestination();
+  if(shownOnAirDestination is not null&&!SameOnAirDestination(shownOnAirDestination,here))ShowRecommendation();
+  await ListenScheduleRow(b,here);
  }
  async Task ListenScheduleRow(Broadcast b,ReceiverEntry rx){
   if(busy||closing||onAirConnecting){SetOnAirEvidence("The receiver is changing. Try again when it is ready.");return;}
@@ -209,7 +261,7 @@ partial class ConsoleWindow {
    await ListenAt(rx,new QuickDial(b.Khz,mode));
    if(IsDisposed||closing)return;
    if(radio is {IsConnected:true} connected&&Math.Abs(b.Khz-tuned)<.001&&mode==activeMode&&
-      RxKey(CurrentReceiver()).Equals(RxKey(rx),StringComparison.OrdinalIgnoreCase)){
+      SameOnAirDestination(OnAirDestination(),rx)){
     logNote.Text=b.Name;
     onAirEvidenceSession=connected;
     ResetOnAirSignal();

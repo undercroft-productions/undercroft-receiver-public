@@ -47,13 +47,32 @@ partial class ConsoleWindow {
   list.HandleCreated+=(_,_)=>{UseDarkChrome(list);MeasureRow();};
   list.DpiChangedAfterParent+=(_,_)=>MeasureRow();
   list.BackColor=Surface;list.ForeColor=Paper;list.HorizontalScrollbar=false;
-  list.DrawItem+=(_,e)=>{if(e.Index>=0&&e.Index<list.Items.Count)content(e);};
+  list.GotFocus+=(_,_)=>list.Invalidate();
+  list.LostFocus+=(_,_)=>list.Invalidate();
+  list.DrawItem+=(_,e)=>{
+   if(e.Index<0||e.Index>=list.Items.Count)return;
+   content(e);
+   if(list.Focused&&(e.State&DrawItemState.Focus)!=0){
+    var r=Rectangle.Inflate(e.Bounds,-3,-3);
+    if(r.Width>0&&r.Height>0)ControlPaint.DrawFocusRectangle(e.Graphics,r,
+     SystemInformation.HighContrast?RowInk(e):MeterBlue,RowFill(e));
+   }
+  };
  }
  static int MeasureUiText(Control c,Font f){using var g=c.CreateGraphics();return TextRenderer.MeasureText(g,"Ag",f,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Height;}
+ static bool RowSelected(DrawItemEventArgs e)=>(e.State&DrawItemState.Selected)!=0;
+ static Color RowInk(DrawItemEventArgs e)=>SystemInformation.HighContrast?
+  (RowSelected(e)?SystemColors.HighlightText:SystemColors.WindowText):Paper;
+ static Color RowFill(DrawItemEventArgs e)=>SystemInformation.HighContrast?
+  (RowSelected(e)?SystemColors.Highlight:SystemColors.Window):RowSelected(e)?SelectedGlass:Surface;
  static Rectangle StartCard(DrawItemEventArgs e){
-  var r=e.Bounds;using(var bg=new SolidBrush(Surface))e.Graphics.FillRectangle(bg,r);
+  var r=e.Bounds;
+  using(var bg=new SolidBrush(SystemInformation.HighContrast?SystemColors.Window:Surface))e.Graphics.FillRectangle(bg,r);
   var item=new Rectangle(r.X+2,r.Y+2,Math.Max(0,r.Width-7),Math.Max(0,r.Height-4));
-  if((e.State&DrawItemState.Selected)!=0){
+  if(SystemInformation.HighContrast){
+   using var fill=new SolidBrush(RowFill(e));e.Graphics.FillRectangle(fill,item);return item;
+  }
+  if(RowSelected(e)){
    Rounded(e.Graphics,item,SelectedGlass,10);
    if(item.Width>12&&item.Height>12){
     using var trim=new Pen(Color.FromArgb(79,123,155,134));
@@ -64,13 +83,14 @@ partial class ConsoleWindow {
   }else Line(e.Graphics,Color.FromArgb(49,65,71),item.X+9,item.Bottom,item.Right-5,item.Bottom);
   return item;
  }
- static void CardText(Graphics g,Rectangle r,string top,string bottom,int shift=0){
+ static void CardText(DrawItemEventArgs e,Rectangle r,string top,string bottom,int shift=0){
+  var g=e.Graphics;
   int px(int v)=>(int)Math.Ceiling(v*g.DpiY/96d);
   int h1=TextRenderer.MeasureText(g,"Ag",CardTitle,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Height;
   int h2=TextRenderer.MeasureText(g,"Ag",CardMeta,Size.Empty,TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Height;
   int y=r.Y+Math.Max(px(3),(r.Height-h1-h2-px(2))/2);
-  Type(g,top,CardTitle,new Rectangle(r.X+px(12)+shift,y,r.Width-px(23)-shift,h1),Paper,TextFormatFlags.VerticalCenter);
-  Type(g,bottom,CardMeta,new Rectangle(r.X+px(12)+shift,y+h1+px(2),r.Width-px(23)-shift,h2),Dim,TextFormatFlags.VerticalCenter);
+  Type(g,top,CardTitle,new Rectangle(r.X+px(12)+shift,y,r.Width-px(23)-shift,h1),RowInk(e),TextFormatFlags.VerticalCenter);
+  Type(g,bottom,CardMeta,new Rectangle(r.X+px(12)+shift,y+h1+px(2),r.Width-px(23)-shift,h2),SystemInformation.HighContrast?RowInk(e):Dim,TextFormatFlags.VerticalCenter);
  }
  readonly ToolTip details=new(){InitialDelay=400,AutoPopDelay=12000,ReshowDelay=150,ShowAlways=true};
  void DescribeRows(ListBox list,Func<int,string?> lookup){
@@ -83,27 +103,27 @@ partial class ConsoleWindow {
    if(e.Index>=visibleReceivers.Count)return;var row=visibleReceivers[e.Index];var item=StartCard(e);
    string detail=row.Protocol+"  ·  "+row.Place;
    if(nearby.Checked&&double.IsFinite(row.Distance))detail=row.Protocol+$"  ·  {row.Distance:0} mi  ·  "+row.Place;
-   CardText(e.Graphics,item,(IsPinned(row)?"★ ":"")+row.Name,detail);
+   CardText(e,item,(IsPinned(row)?"★ ":"")+row.Name,detail);
   });
   MakeList(scheduleList,e=>{
    if(e.Index>=visibleBroadcasts.Count)return;var row=visibleBroadcasts[e.Index];var item=StartCard(e);var g=e.Graphics;
    int freqWidth=(int)Math.Ceiling(75*g.DpiX/96d);
-   Type(g,Format(row.Khz),RowFreq,new Rectangle(item.X+9,item.Y,freqWidth,item.Height),Brass,TextFormatFlags.VerticalCenter);
+   Type(g,Format(row.Khz),RowFreq,new Rectangle(item.X+9,item.Y,freqWidth,item.Height),SystemInformation.HighContrast?RowInk(e):Brass,TextFormatFlags.VerticalCenter);
    var time=ListingAt(row);
    string mode=ReceiverSuggestions.Mode(row),language=row.Language switch{"E"=>"English","S"=>"Spanish","P"=>"Portuguese","M"=>"Mandarin","F"=>"French",_=>row.Language};
    var show=time.State==ListingState.ScheduledNow?Programme(row)?.Title:null;
    var title=show is null?row.Name:show+" · "+row.Name;
-   CardText(g,item,title,$"{time.Label} · {mode} · {language}",freqWidth);
+   CardText(e,item,title,$"{time.Label} · {mode} · {language}",freqWidth);
   });
   MakeList(logList,e=>{
    if(e.Index>=entries.Count)return;var row=entries[e.Index];var item=StartCard(e);
    string name=string.IsNullOrWhiteSpace(row.Note)?"Reception report":row.Note;
-   CardText(e.Graphics,item,name,$"{row.Utc:MM-dd HH:mm}Z  ·  {Format(row.Khz)} {row.Mode}"+(row.Wav is null?"":"  ·  WAV"));
+   CardText(e,item,name,$"{row.Utc:MM-dd HH:mm}Z  ·  {Format(row.Khz)} {row.Mode}"+(row.Wav is null?"":"  ·  WAV"));
   });
   MakeList(memoryList,e=>{
    if(e.Index>=visibleMemories.Count)return;var row=visibleMemories[e.Index];var item=StartCard(e);
    bool favorite=presets.Any(x=>x.Khz==row.Khz&&x.Mode==row.Mode);
-   CardText(e.Graphics,item,(favorite?"★ ":"")+row.Name,$"{Format(row.Khz)} kHz · {row.Mode} · {PresetSchedule(row)}");
+   CardText(e,item,(favorite?"★ ":"")+row.Name,$"{Format(row.Khz)} kHz · {row.Mode} · {PresetSchedule(row)}");
   });
   DescribeRows(receiverList,i=>i<visibleReceivers.Count?$"{visibleReceivers[i].Name}\n{visibleReceivers[i].Place} · {visibleReceivers[i].Protocol}":null);
   DescribeRows(memoryList,i=>i<visibleMemories.Count?$"{visibleMemories[i].Name}\n{Format(visibleMemories[i].Khz)} kHz · {visibleMemories[i].Mode} · {visibleMemories[i].Bank}\n{PresetSchedule(visibleMemories[i])}\n{visibleMemories[i].Note}":null);
@@ -122,10 +142,14 @@ partial class ConsoleWindow {
   };
   c.DrawItem+=(_,e)=>{
    var on=(e.State&DrawItemState.Selected)!=0;
-   using var b=new SolidBrush(on?SelectedGlass:ControlInk);e.Graphics.FillRectangle(b,e.Bounds);
+   bool contrast=SystemInformation.HighContrast;
+   var fill=contrast?(on?SystemColors.Highlight:SystemColors.Window):(on?SelectedGlass:ControlInk);
+   var ink=contrast?(on?SystemColors.HighlightText:SystemColors.WindowText):(on?Active:Paper);
+   using var b=new SolidBrush(fill);e.Graphics.FillRectangle(b,e.Bounds);
    if(e.Index<0||e.Index>=c.Items.Count)return;
    var r=e.Bounds;r.Inflate(-6,-1);
-   Type(e.Graphics,c.GetItemText(c.Items[e.Index])??"",SmallUi,r,on?Active:Paper,TextFormatFlags.VerticalCenter);
+   Type(e.Graphics,c.GetItemText(c.Items[e.Index])??"",SmallUi,r,ink,TextFormatFlags.VerticalCenter);
+   if(contrast&&(e.State&DrawItemState.Focus)!=0)e.DrawFocusRectangle();
   };
  }
  void UpdateBadge(){
@@ -143,23 +167,25 @@ partial class ConsoleWindow {
  }
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
 
- static void UseDarkChrome(Control c){ if(OperatingSystem.IsWindows())_ = SetWindowTheme(c.Handle,"DarkMode_Explorer",null); }
+ static void UseDarkChrome(Control c){ if(OperatingSystem.IsWindows())_ = SetWindowTheme(c.Handle,SystemInformation.HighContrast?null:"DarkMode_Explorer",null); }
  [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr hwnd,string? appName,string? idList);
 
- // Shared by the native PanelCombo: cover the stock arrow without replacing its input behavior.
- static void PaintGlassComboCap(Graphics g,Size bounds,int dpi,bool enabled){
+ static int ComboCapWidth(int dpi)=>(int)Math.Round(24*dpi/96d);
+ // Draw into the closed selector's buffer, not over native pixels after WM_PAINT.
+ static void PaintGlassComboCap(Graphics g,Size bounds,int dpi,bool enabled,bool accent,bool expanded){
   int n(int x)=>(int)Math.Round(x*dpi/96d);
-  int w=n(24),x=bounds.Width-w,y=bounds.Height/2;
+  int w=ComboCapWidth(dpi),x=bounds.Width-w,y=bounds.Height/2;
   if(x<1||bounds.Height<8)return;
   var r=new Rectangle(x,1,w,bounds.Height-2);
-  using(var glass=new LinearGradientBrush(r,Color.FromArgb(40,54,61),DialWell,LinearGradientMode.Vertical))g.FillRectangle(glass,r);
+  using(var glass=new LinearGradientBrush(r,accent?Color.FromArgb(34,67,85):Color.FromArgb(40,54,61),DialWell,LinearGradientMode.Vertical))g.FillRectangle(glass,r);
   Line(g,Color.FromArgb(45,62,68),x,4,x,bounds.Height-5);
-  using(var rim=new Pen(Color.FromArgb(62,78,85)))
+  using(var rim=new Pen(accent?Color.FromArgb(77,143,172):Color.FromArgb(62,78,85)))
    g.DrawRectangle(rim,0,0,bounds.Width-1,bounds.Height-1);
   var old=g.SmoothingMode;g.SmoothingMode=SmoothingMode.AntiAlias;
-  using var arrow=new Pen(enabled?Active:Dim,Math.Max(1f,1.45f*dpi/96f)){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
+  using var arrow=new Pen(!enabled?Dim:accent?MeterBlue:Active,Math.Max(1f,1.45f*dpi/96f)){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
   int cx=x+w/2;
-  g.DrawLines(arrow,new[]{new Point(cx-n(4),y-n(2)),new Point(cx,y+n(2)),new Point(cx+n(4),y-n(2))});
+  int slope=expanded?-1:1;
+  g.DrawLines(arrow,new[]{new Point(cx-n(4),y-slope*n(2)),new Point(cx,y+slope*n(2)),new Point(cx+n(4),y-slope*n(2))});
   g.SmoothingMode=old;
  }
 

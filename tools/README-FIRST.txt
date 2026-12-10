@@ -1,9 +1,12 @@
-UNDERCROFT RECEIVER 1.4.2 | WINDOWS x64
+UNDERCROFT RECEIVER 2.0.5 | WINDOWS x64
 
 1. Install Microsoft .NET 10 Desktop Runtime (x64) if needed:
    https://dotnet.microsoft.com/download/dotnet/10.0
 2. Extract ALL files from this ZIP to the same folder.
 3. Open Undercroft Receiver.exe.
+
+Use Library, CW Desk or Fax / SSTV under the waterfall to pick a panel.
+Press the lit button again for a full-width waterfall. See SIGNAL-DESK.md.
 
 Use Settings → Scroll long receiver details to turn ticker motion off.
 Hover over the receiver line or Tab to it to pause. Scheduled show names

@@ -20,7 +20,7 @@ PROJECT = ROOT / "src/Undercroft.csproj"
 STEM = "Undercroft Receiver"
 APPHOST_PACK = "microsoft.netcore.app.host.win-x64"
 NOTICES = ("LICENSE", "THIRD-PARTY-KIWIDX.txt", "THIRD-PARTY-NAUDIO.txt", "THIRD-PARTY-ZSTDSHARP.txt",
-           "docs/THIRD-PARTY.md", "docs/PRIVACY.md", "docs/RECEIVERS.md", "tools/README-FIRST.txt")
+           "docs/THIRD-PARTY.md", "docs/PRIVACY.md", "docs/RECEIVERS.md", "docs/CW-DESK.md", "docs/SIGNAL-DESK.md", "tools/README-FIRST.txt")
 ALLOWED = re.compile(r"Undercroft Receiver\.(exe|dll|deps\.json|runtimeconfig\.json)|ZstdSharp\.dll|NAudio(?:\.[a-zA-Z0-9]+)*\.dll")
 
 

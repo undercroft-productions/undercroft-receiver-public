@@ -6,7 +6,7 @@ partial class ConsoleWindow {
  bool hasDirectory, dataStarting, autoLists;
  string? directoryIssue,scheduleIssue;
  int lastScheduleMinute=-1;
- readonly ComboBox onAirFilter=new();
+ readonly ComboBox onAirFilter=new PanelCombo();
 
  void LoadFeedCache(){
   ReadHfccCache();ReadWrmiCache();ReadWbcqCache();

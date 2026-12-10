@@ -25,6 +25,9 @@ if(activity.Read(1000)!=1||activity.Read(1241)!=0)throw new InvalidOperationExce
 activity.Observe(new byte[]{0,0},1250);
 if(activity.Read(1250)!=0)throw new InvalidOperationException("Digital silence must not pulse.");
 Console.WriteLine("PASS: Audio activity detects PCM level, silence and stale frames.");
+CwChecks.Verify();
+ScopeNotice.Verify();
+Console.WriteLine("PASS: Scope notices distinguish standby, connection transitions, busy, and waiting for spectrum.");
 PresetChecks.VerifyPresetCatalog();
 LocalWeatherChecks.Verify();
 BackupPackageChecks.Verify();

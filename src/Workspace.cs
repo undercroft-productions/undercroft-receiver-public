@@ -15,6 +15,7 @@ partial class ConsoleWindow {
  readonly ListBox receiverList=new(),scheduleList=new(),logList=new();
  Label? logHeader;
  readonly Label lookupStatus=new(), scheduleStatus=new(),meter=new();
+ readonly Button logPlayback=ButtonFor("Play WAV");
  readonly Button scanButton=ButtonFor("Scan favorites");
  readonly System.Windows.Forms.Timer scanClock=new(){Interval=350};
  List<ReceiverEntry> directory=new(Discovery.Local);
@@ -69,24 +70,26 @@ partial class ConsoleWindow {
   scheduleTimeFilter.Items.AddRange(new object[]{"Scheduled now","Next 24 hours","All times"});
   scheduleTimeFilter.SelectedIndex=0;
   var stationFilters=SideRow(scheduleTimeFilter,onAirFilter);
-  CaptionControl(recommendationHint);CaptionControl(onAirActionStatus);
-  recommendedListen.Click+=async(_,_)=>await ListenRecommended();
-  alternateListen.Click+=async(_,_)=>await ListenRecommended(true);
+  CaptionControl(recommendationHint);CaptionControl(programmeHint);CaptionControl(onAirActionStatus);
+  recommendedListen.Click+=(_,_)=>onAirAction=ListenRecommended();
   hearHere.Click+=(_,_)=>onAirAction=ListenHere();
-  var stationButtons=SideRow(hearHere,recommendedListen,alternateListen);
+  var stationButtons=SideRow(hearHere,recommendedListen);
   clearest.Click+=async(_,_)=>await FindClearestAsync();
   var scheduleTools=SideRow(ButtonFor("Update",async()=>await Task.WhenAll(LoadSchedule(),LoadHfcc(),LoadWrmiPrograms(),LoadWbcqPrograms())),ButtonFor("Import",ImportSchedule),clearest);
-  var schedulePage=Page("On Air",new[]{42,43,43,28,-1,22,31,46},findStation,stationFilters,scheduleTools,scheduleStatus,scheduleList,recommendationHint,onAirActionStatus,stationButtons);
+  var schedulePage=Page("On Air",new[]{42,43,43,28,-1,28,46,31,46},findStation,stationFilters,scheduleTools,scheduleStatus,scheduleList,programmeHint,recommendationHint,onAirActionStatus,stationButtons);
   scheduleList.SelectedIndexChanged+=(_,_)=>ShowRecommendation();
   findStation.TextChanged+=(_,_)=>RenderSchedule();
   scheduleTimeFilter.SelectedIndexChanged+=(_,_)=>RenderSchedule();
   scheduleList.DoubleClick+=(_,_)=>onAirAction=ListenHere();
   scheduleList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;onAirAction=ListenHere();}};
   Style(logNote,100,"Logbook note");logNote.PlaceholderText="What did you hear?";logNote.Dock=DockStyle.Fill;
-  var logButtons=SideRow(ButtonFor("Log catch",SaveCatch),ButtonFor("Play WAV",PlayLogged),ButtonFor("Export",ExportLog));
+  logPlayback.Click+=(_,_)=>PlayLogged();
+  var logButtons=SideRow(ButtonFor("Log catch",SaveCatch),logPlayback,ButtonFor("Export",ExportLog));
   logHeader=SectionHeading("LOCAL LOG  /  UTC");
   var logPage=Page("Logbook",new[]{42,28,-1,46},logNote,logHeader,logList,logButtons);
+  logList.SelectedIndexChanged+=(_,_)=>UpdateLogAction();
   logList.DoubleClick+=(_,_)=>PlayLogged();
+  logList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;PlayLogged();}};
   logNote.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;SaveCatch();dial.Focus();}};
   side.AddPages(rxPage,memories,schedulePage,logPage);
   schedulePage.VisibleChanged+=(_,_)=>{if(schedulePage.Visible)RenderSchedule();};
@@ -203,7 +206,7 @@ partial class ConsoleWindow {
   if(capture is not null){PaintState("Stop recording before switching receivers.");return;}
   var current=CurrentReceiver();
   if(!RxKey(current).Equals(RxKey(entry),StringComparison.OrdinalIgnoreCase))previousReceiver=current;
-  if(target is not null&&radio?.IsConnected==true&&RxKey(current).Equals(RxKey(entry),StringComparison.OrdinalIgnoreCase)){ApplyDial(target);return;}
+  if(target is not null&&radio?.IsConnected==true&&SameOnAirDestination(connectedReceiver??current,entry)){ApplyDial(target);return;}
   StopScan();if(radio is not null)await Disconnect();
   if(closing||IsDisposed)return;
   selectedRoute=entry;custom.Text=entry.Address;RefreshQuickReceivers();
@@ -214,7 +217,7 @@ partial class ConsoleWindow {
   using var f=new Form{Text="Add a receiver",ClientSize=new Size(440,198),BackColor=Ink,ForeColor=Paper,Font=Font,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false};
   var name=new TextBox{Text="My receiver"};Style(name,395,"Receiver name");name.Location=new Point(16,35);
   var address=new TextBox{PlaceholderText="http://192.168.1.20:8073"};Style(address,395,"Receiver address");address.Location=new Point(16,88);
-  var kind=new ComboBox();Style(kind,130,"Receiver protocol");kind.Items.AddRange(new object[]{"KiwiSDR","OpenWebRX","WebSDR","UberSDR","SDRconnect","FM-DX"});kind.SelectedIndex=0;kind.Location=new Point(16,141);
+  var kind=new PanelCombo();Style(kind,130,"Receiver protocol");kind.Items.AddRange(new object[]{"KiwiSDR","OpenWebRX","WebSDR","UberSDR","SDRconnect","FM-DX"});kind.SelectedIndex=0;kind.Location=new Point(16,141);
   var ok=ButtonFor("Save receiver");ok.Location=new Point(278,135);
   var msg=new Label{Text="Name",Location=new Point(16,10),AutoSize=true};
   var addrMsg=new Label{Text="Public URL or local network address",Location=new Point(16,63),AutoSize=true};
@@ -317,9 +320,20 @@ partial class ConsoleWindow {
  void RenderLog(){
   logList.Items.Clear();
   logList.Items.AddRange(entries.Select(x=>$"{x.Utc:MM-dd HH:mm}Z · {Format(x.Khz)} {x.Mode} · {(x.Wav is null?"":"WAV · ")}{x.Note}").Cast<object>().ToArray());
+  UpdateLogAction();
+ }
+ LogEntry? SelectedLogEntry=>logList.SelectedIndex>=0&&logList.SelectedIndex<entries.Count?entries[logList.SelectedIndex]:null;
+ void UpdateLogAction(){
+  var chosen=SelectedLogEntry;
+  logPlayback.Enabled=chosen is not null;
+  logPlayback.Text=chosen is { Wav:null }?"Tune to catch":"Play WAV";
+  var hint=chosen is null?"Select a logbook entry first.":chosen.Wav is null?
+   $"Recall {Format(chosen.Khz)} kHz {chosen.Mode} on the current receiver.":"Open this recording without changing the dial.";
+  logPlayback.AccessibleDescription=hint;
+  details.SetToolTip(logPlayback,hint);
  }
  void PlayLogged(){
-  if(logList.SelectedIndex<0)return;var entry=entries[logList.SelectedIndex];var file=entry.Wav;
+  if(SelectedLogEntry is not { } entry)return;var file=entry.Wav;
   if(file is null){ApplyDial(new(entry.Khz,entry.Mode));return;}
   try{
    if(!Path.IsPathFullyQualified(file))throw new IOException("Only WAV files in Airchecks can be opened.");

@@ -12,7 +12,7 @@ partial class ConsoleWindow {
  }
  void VerifySidebarText(Action<Control,string> within){
   int original=side.SelectedIndex;
-  string detailsBefore=recommendationHint.Text;
+  string detailsBefore=recommendationHint.Text,programmeBefore=programmeHint.Text;
   void Check(Label label,string name,bool wraps){
    FitInstrument();
    if(label.Parent is null)throw new InvalidOperationException(name+" has no parent.");
@@ -31,10 +31,12 @@ partial class ConsoleWindow {
    Check(logHeader,"Logbook UTC heading",false);
    SaveUiPreviewVariant("logbook");
    side.SelectedIndex=2;
-   recommendationHint.Text="PROGRAM  Fixture — the evening international radio programme\nTRY  Central America receiver · long equipment description\nSignal path estimate from Okeechobee, Florida\nAM · schedule only; signal not verified\nALT  Alternate North American receiver";
-   Check(recommendationHint,"On Air programme and alternate recommendation",true);
+   programmeHint.Text="Scheduled now · 0100–0200 UTC";
+   recommendationHint.Text="Listen here: Mid-Atlantic Sky Loop receiver\nAlternative: Central America receiver · San José";
+   Check(programmeHint,"On Air schedule caption",false);
+   Check(recommendationHint,"On Air receiver destinations",true);
    SaveUiPreviewVariant("onair");
-  }finally{recommendationHint.Text=detailsBefore;side.SelectedIndex=original;}
+  }finally{programmeHint.Text=programmeBefore;recommendationHint.Text=detailsBefore;side.SelectedIndex=original;}
  }
  void SaveUiPreviewVariant(string suffix){
   if(Environment.GetEnvironmentVariable("UNDERCROFT_UI_PREVIEW") is not {Length:>0} path)return;
