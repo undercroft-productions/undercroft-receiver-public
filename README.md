@@ -1,6 +1,6 @@
 # Undercroft Receiver
 
-> **New in 1.4.1 for Windows:** The tuning and receiver controls line up, and one optional ticker shows the receiver, connection details, and scheduled program when known.
+> **New in Windows 1.4.2:** Clearer On Air and Presets, better receiver recovery, and a versioned launcher. The refreshed Mac and Linux betas include the receiver and accessibility fixes.
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
@@ -16,11 +16,11 @@ Undercroft Receiver connects to a software-defined radio over the network. Pick 
 > [!IMPORTANT]
 > **Requires Microsoft .NET 10 Desktop Runtime (Windows x64).** [Install it from Microsoft](https://dotnet.microsoft.com/en-us/download/dotnet/10.0): choose **Desktop Runtime → Windows → x64**. **Do not choose x86 (32-bit) or Arm64.** The installer filename should start with `windowsdesktop-runtime-10.0.` and end with `-win-x64.exe`. The plain .NET Runtime is not enough, and the Undercroft ZIP does not include the runtime.
 
-[Download 1.4.1 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1/Undercroft-Receiver-1.4.1-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
+[Download 1.4.2 for Windows x64](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.2/Undercroft-Receiver-1.4.2-Windows-x64.zip) · [Release notes and SHA-256 checksum](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.2). It contains an unsigned `Undercroft Receiver.exe` launcher, the app DLLs, and the license and privacy notices.
 
 ## Mac beta download
 
-[**Download Mac Beta 3 (Apple Silicon)**](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-mac.beta.3/Undercroft-Receiver-Mac-Beta-3-arm64.zip) · [Installation, checksum, and release notes](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1-mac.beta.3)
+[**Download Mac Beta 4 (Apple Silicon)**](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.2-mac.beta.4/Undercroft-Receiver-Mac-Beta-4-arm64.zip) · [Installation, checksum, and release notes](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.2-mac.beta.4)
 
 Requires an **Apple Silicon Mac running macOS 27 or later**. No separate .NET installation needed. Unzip the download and open **Undercroft Receiver.app** from Finder. This prerelease isn't notarized; the release notes explain how to verify it and open the app without turning off Gatekeeper.
 
@@ -30,11 +30,11 @@ The Mac beta has the aligned controls and optional receiver ticker. It is a list
 
 | Distribution family | x86-64 download |
 | --- | --- |
-| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1-beta2-amd64.deb) |
-| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1-0.1.beta2.x86_64.rpm) |
-| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.1-linux.beta.2/undercroft-receiver-1.4.1.beta2-1-x86_64.pkg.tar.zst) |
+| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.2-linux.beta.3/undercroft-receiver-1.4.2-beta3-amd64.deb) |
+| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.2-linux.beta.3/undercroft-receiver-1.4.2-0.1.beta3.x86_64.rpm) |
+| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v1.4.2-linux.beta.3/undercroft-receiver-1.4.2.beta3-1-x86_64.pkg.tar.zst) |
 
-[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1-linux.beta.2). No separate .NET install is needed. Linux Beta 2 has the aligned controls and optional ticker and supports KiwiSDR and UberSDR; My Shack / SDRconnect is not included. The packaged launcher passed a Debian 13 tuning, waterfall, and audio test; native Fedora, RHEL, and Arch installs aren't yet verified.
+[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.2-linux.beta.3). No separate .NET install is needed. Linux Beta 3 has the aligned controls and optional ticker and supports KiwiSDR and UberSDR; My Shack / SDRconnect is not included. The packaged launcher passed a Debian 13 tuning, waterfall, and audio test; native Fedora, RHEL, and Arch installs aren't yet verified.
 
 ## Quick start
 

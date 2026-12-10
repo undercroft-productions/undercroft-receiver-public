@@ -274,7 +274,7 @@ partial class ConsoleWindow {
   if(ListingsAt(preset) is not {Count:>0}||scheduleStamp is null)return "Preset · schedule not verified";
   var now=DateTimeOffset.UtcNow;
   return FeedState.Fresh(scheduleStamp,Discovery.Season(now.UtcDateTime),TimeSpan.FromHours(36),now)&&scheduleIssue is null?
-   "Frequency listed now":"Frequency listed in cached/imported data";
+   "Schedule match · signal unchecked":"Cached schedule · signal unchecked";
  }
  void RenderSchedule(){
   var now=DateTimeOffset.UtcNow;
