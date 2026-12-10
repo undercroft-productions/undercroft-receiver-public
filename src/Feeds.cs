@@ -60,10 +60,9 @@ partial class ConsoleWindow {
  }
  string ScheduleMeta(int count){
   if(loadingSchedules)return schedules.Count>0?$"{count:N0} shown · updating":"Downloading the current EiBi schedule…";
-  if(scheduleIssue is not null)return schedules.Count>0?$"{count:N0} shown · offline cache":"Schedule unavailable · use Update or Import";
-  if(schedules.Count==0)return "Load the schedule with Update or Import.";
-  var stamp=scheduleStamp?.Key??"cached";
-  return $"{count:N0} shown · EiBi {stamp.ToUpperInvariant()} · {FeedState.Age(scheduleStamp,DateTimeOffset.UtcNow)}";
+  if(schedules.Count==0)return scheduleIssue is null?"Load the schedule with Update or Import.":"Schedule unavailable · use Update or Import";
+  var now=DateTimeOffset.UtcNow;
+  return $"{count:N0} listings · {SchedulePresentation.Source(scheduleStamp,Discovery.Season(now.UtcDateTime),scheduleIssue is not null,now)}";
  }
  static bool RelevantTarget(Broadcast b)=>FeedState.NorthAmerica(b.Target);
  int StationRank(Broadcast b){
@@ -77,9 +76,12 @@ partial class ConsoleWindow {
   1=>RelevantTarget(b)&&ReceiverSuggestions.ListeningBroadcast(b),2=>b.Language.Equals("E",StringComparison.OrdinalIgnoreCase),3=>b.Language.Equals("S",StringComparison.OrdinalIgnoreCase),4=>ReceiverSuggestions.Mode(b)=="USB",5=>ReceiverSuggestions.ListeningBroadcast(b),_=>true
  };
  void ScheduleTick(){
-  if(side.SelectedIndex<0||side.SelectedTab?.Text!="On Air"||loadingSchedules)return;
+  if(side.SelectedIndex<0||loadingSchedules)return;
+  var page=side.SelectedTab?.Text;
+  if(page is not ("On Air" or "Presets"))return;
   var now=DateTime.UtcNow;int m=now.Hour*60+now.Minute;
-  if(m==lastScheduleMinute)return;lastScheduleMinute=m;RenderSchedule();
+  if(m==lastScheduleMinute)return;lastScheduleMinute=m;
+  if(page=="On Air")RenderSchedule();else RefreshPresetSchedule(new DateTimeOffset(now));
  }
  void ShowFeedOptions(){
   using var f=new Form{Text="Undercroft · data settings",ClientSize=new Size(455,172),BackColor=Ink,ForeColor=Paper,Font=Font,StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false};

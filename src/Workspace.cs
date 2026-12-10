@@ -8,7 +8,10 @@ partial class ConsoleWindow {
  readonly NavigationDeck side=new();
  readonly TextBox findRx=new(),findStation=new(),logNote=new();
  readonly ComboBox protocolFilter=new PanelCombo(),profile=new PanelCombo(),bandwidth=new PanelCombo();
- readonly CheckBox nearby=new(){Text="Nearest Baltimore",AutoSize=true,Checked=true}, onNow=new(){Text="On now (UTC)",AutoSize=true,Checked=true};
+ readonly CheckBox nearby=new(){Text="Nearest Baltimore",AutoSize=true,Checked=true};
+ readonly ComboBox scheduleTimeFilter=new PanelCombo();
+ readonly Dictionary<Broadcast,ListingTime> listingTimes=new();
+ readonly Dictionary<(long,string),List<Broadcast>> currentFrequencies=new();
  readonly ListBox receiverList=new(),scheduleList=new(),logList=new();
  Label? logHeader;
  readonly Label lookupStatus=new(), scheduleStatus=new(),meter=new();
@@ -44,7 +47,7 @@ partial class ConsoleWindow {
   CaptionControl(lookupStatus);CaptionControl(scheduleStatus);
   var memories=InitMemories();recentReceivers.AddRange(ReadList<ReceiverEntry>(Paths("recent-receivers.json")).Take(20));
   Style(findRx,100,"Search receivers");findRx.PlaceholderText="City, station, country…"; findRx.Dock=DockStyle.Fill;
-  Style(findStation,100,"Search shortwave schedule");findStation.PlaceholderText="Callsign, language, kHz…";findStation.Dock=DockStyle.Fill;
+  Style(findStation,100,"Search shortwave schedule");findStation.PlaceholderText="Station, program, language, kHz…";findStation.Dock=DockStyle.Fill;
   Style(protocolFilter,118,"Filter receiver types");protocolFilter.Items.AddRange(new object[]{"All types","KiwiSDR","OpenWebRX","WebSDR","UberSDR","SDRconnect","FM-DX"});protocolFilter.SelectedIndex=0;
   foreach(var list in new[]{receiverList,scheduleList,logList}){
    list.BackColor=PanelInk;list.ForeColor=Paper;list.Dock=DockStyle.Fill;list.BorderStyle=BorderStyle.FixedSingle;list.IntegralHeight=false;list.Font=new Font("Segoe UI",9);
@@ -61,8 +64,11 @@ partial class ConsoleWindow {
   receiverList.KeyDown+=async(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;await OpenSelected();}};
   Style(onAirFilter,164,"Scheduled broadcast filter");
   onAirFilter.Items.AddRange(new object[]{"All listings","N. America AM","English","Spanish","Aviation USB","Broadcasts"});onAirFilter.SelectedIndex=1;
-  onAirFilter.SelectedIndexChanged+=(_,_)=>RenderSchedule();onNow.Text="Scheduled now";
-  var stationFilters=SideRow(onNow,onAirFilter);
+  onAirFilter.SelectedIndexChanged+=(_,_)=>RenderSchedule();
+  Style(scheduleTimeFilter,142,"Filter by published airtime");
+  scheduleTimeFilter.Items.AddRange(new object[]{"Scheduled now","Next 24 hours","All times"});
+  scheduleTimeFilter.SelectedIndex=0;
+  var stationFilters=SideRow(scheduleTimeFilter,onAirFilter);
   CaptionControl(recommendationHint);CaptionControl(onAirActionStatus);
   recommendedListen.Click+=async(_,_)=>await ListenRecommended();
   alternateListen.Click+=async(_,_)=>await ListenRecommended(true);
@@ -73,7 +79,7 @@ partial class ConsoleWindow {
   var schedulePage=Page("On Air",new[]{42,43,43,28,-1,22,31,46},findStation,stationFilters,scheduleTools,scheduleStatus,scheduleList,recommendationHint,onAirActionStatus,stationButtons);
   scheduleList.SelectedIndexChanged+=(_,_)=>ShowRecommendation();
   findStation.TextChanged+=(_,_)=>RenderSchedule();
-  onNow.CheckedChanged+=(_,_)=>RenderSchedule();
+  scheduleTimeFilter.SelectedIndexChanged+=(_,_)=>RenderSchedule();
   scheduleList.DoubleClick+=(_,_)=>onAirAction=ListenHere();
   scheduleList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;onAirAction=ListenHere();}};
   Style(logNote,100,"Logbook note");logNote.PlaceholderText="What did you hear?";logNote.Dock=DockStyle.Fill;
@@ -83,6 +89,8 @@ partial class ConsoleWindow {
   logList.DoubleClick+=(_,_)=>PlayLogged();
   logNote.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;SaveCatch();dial.Focus();}};
   side.AddPages(rxPage,memories,schedulePage,logPage);
+  schedulePage.VisibleChanged+=(_,_)=>{if(schedulePage.Visible)RenderSchedule();};
+  memories.VisibleChanged+=(_,_)=>{if(memories.Visible)RefreshPresetSchedule(DateTimeOffset.UtcNow);};
   scanButton.Click+=(_,_)=>StartOrStopScan();
   scanClock.Tick+=(_,_)=>ScanTick();
   Style(profile,190,"OpenWebRX receiver profile");profile.Visible=false;
@@ -248,19 +256,49 @@ partial class ConsoleWindow {
   try{SaveFeed("schedule",data,scheduleStamp);}catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){}
   if(!IsDisposed&&!closing)RenderSchedule();
  }
+ static (long,string) ScheduleDialKey(double khz,string mode)=>((long)Math.Round(khz*1000),mode.ToUpperInvariant());
+ ListingTime ListingAt(Broadcast row)=>listingTimes.TryGetValue(row,out var time)?time:SchedulePresentation.At(row,DateTimeOffset.UtcNow);
+ void RefreshPresetSchedule(DateTimeOffset now){
+  currentFrequencies.Clear();
+  foreach(var row in schedules){
+   if(!row.IsOn(now))continue;
+   var key=ScheduleDialKey(row.Khz,ReceiverSuggestions.Mode(row));
+   if(!currentFrequencies.TryGetValue(key,out var hits))currentFrequencies[key]=hits=new();
+   hits.Add(row);
+  }
+  memoryList.Invalidate();
+  ShowMemory();
+ }
+ List<Broadcast>? ListingsAt(Memory preset)=>currentFrequencies.GetValueOrDefault(ScheduleDialKey(preset.Khz,preset.Mode));
+ string PresetSchedule(Memory preset){
+  if(ListingsAt(preset) is not {Count:>0}||scheduleStamp is null)return "Preset · schedule not verified";
+  var now=DateTimeOffset.UtcNow;
+  return FeedState.Fresh(scheduleStamp,Discovery.Season(now.UtcDateTime),TimeSpan.FromHours(36),now)&&scheduleIssue is null?
+   "Frequency listed now":"Frequency listed in cached/imported data";
+ }
  void RenderSchedule(){
   var now=DateTimeOffset.UtcNow;
   var previous=scheduleList.SelectedIndex>=0&&scheduleList.SelectedIndex<visibleBroadcasts.Count?visibleBroadcasts[scheduleList.SelectedIndex]:null;
   var search=findStation.Text.Trim();
-  var numeric=double.TryParse(search,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var khz);
-  var filtered=schedules.Where(x=>(search.Length>0||MatchStationFilter(x))&&(numeric?Math.Abs(x.Khz-khz)<0.001:Matches(search,x.Name,x.Country,x.Language,x.Target,Format(x.Khz)))&&(!onNow.Checked||x.IsOn(now)));
-  var unique=filtered.DistinctBy(x=>(x.Khz,x.Name,x.Language,x.Hours,x.Days,x.Target,x.SiteCode)).OrderBy(StationRank).ThenBy(x=>x.Khz).ToList();
-  visibleBroadcasts=unique.Take(1600).ToList();
+  var numeric=SchedulePresentation.TryFrequency(search,out var khz);
+  var want=scheduleTimeFilter.SelectedIndex switch{0=>ListingState.ScheduledNow,1=>ListingState.Upcoming,_=>(ListingState?)null};
+  listingTimes.Clear();
+  var unique=schedules.Where(x=>(search.Length>0||MatchStationFilter(x))&&
+   (numeric?Math.Abs(x.Khz-khz)<0.001:Matches(search,x.Name,x.Country,x.Language,x.Target,Format(x.Khz))||
+    (search.Length>0&&Programme(x)?.Title is { } title&&Matches(search,title,x.Name,Format(x.Khz)))))
+   .DistinctBy(x=>(x.Khz,x.Name,x.Language,x.Hours,x.Days,x.Target,x.SiteCode,x.From,x.Until))
+   .Select(x=>(Row:x,Time:SchedulePresentation.At(x,now))).Where(x=>want is null||x.Time.State==want)
+   .OrderBy(x=>x.Time.State).ThenBy(x=>x.Time.Begins).ThenBy(x=>StationRank(x.Row)).ThenBy(x=>x.Row.Khz).Take(1601).ToArray();
+  visibleBroadcasts=unique.Take(1600).Select(x=>x.Row).ToList();
+  foreach(var item in unique.Take(1600))listingTimes[item.Row]=item.Time;
   scheduleList.BeginUpdate();scheduleList.Items.Clear();
-  scheduleList.Items.AddRange(visibleBroadcasts.Select(x=>$"{Format(x.Khz)} {x.Name} {x.Language} {x.Hours} UTC").Cast<object>().ToArray());
+  scheduleList.Items.AddRange(visibleBroadcasts.Select(x=>$"{ListingAt(x).Label}: {Format(x.Khz)} kHz {ReceiverSuggestions.Mode(x)} · {x.Name}").Cast<object>().ToArray());
   if(previous is not null)scheduleList.SelectedIndex=visibleBroadcasts.IndexOf(previous);
   scheduleList.EndUpdate();
-  scheduleStatus.Text=ScheduleMeta(visibleBroadcasts.Count)+(search.Length>0?" · searching all categories":unique.Count>visibleBroadcasts.Count?" · narrow the search":"");
+  scheduleStatus.Text=visibleBroadcasts.Count==0&&schedules.Count>0?"No matches · change time, category, or search":
+   ScheduleMeta(visibleBroadcasts.Count)+(unique.Length>visibleBroadcasts.Count?" · narrow the search":"");
+  details.SetToolTip(scheduleStatus,ScheduleMeta(visibleBroadcasts.Count)+"\nUTC listings are schedule evidence only, not live signal detection.");
+  RefreshPresetSchedule(now);
   ShowRecommendation();
  }
  void TuneBroadcast(){

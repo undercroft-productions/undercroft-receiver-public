@@ -89,9 +89,11 @@ partial class ConsoleWindow {
    if(e.Index>=visibleBroadcasts.Count)return;var row=visibleBroadcasts[e.Index];var item=StartCard(e);var g=e.Graphics;
    int freqWidth=(int)Math.Ceiling(75*g.DpiX/96d);
    Type(g,Format(row.Khz),RowFreq,new Rectangle(item.X+9,item.Y,freqWidth,item.Height),Brass,TextFormatFlags.VerticalCenter);
-   string language=row.Language switch{"E"=>"English","S"=>"Spanish","P"=>"Portuguese","M"=>"Mandarin","F"=>"French",_=>row.Language};
-   var show=Programme(row)?.Title;
-   CardText(g,item,show is null?row.Name:row.Name+" · "+show,ReceiverSuggestions.Mode(row)=="USB"?$"USB  ·  Intermittent utility  ·  {row.Target}":$"{row.Hours} UTC  ·  {language}  ·  {row.Target}",freqWidth);
+   var time=ListingAt(row);
+   string mode=ReceiverSuggestions.Mode(row),language=row.Language switch{"E"=>"English","S"=>"Spanish","P"=>"Portuguese","M"=>"Mandarin","F"=>"French",_=>row.Language};
+   var show=time.State==ListingState.ScheduledNow?Programme(row)?.Title:null;
+   var title=show is null?row.Name:show+" · "+row.Name;
+   CardText(g,item,title,$"{time.Label} · {mode} · {language}",freqWidth);
   });
   MakeList(logList,e=>{
    if(e.Index>=entries.Count)return;var row=entries[e.Index];var item=StartCard(e);
@@ -100,11 +102,12 @@ partial class ConsoleWindow {
   });
   MakeList(memoryList,e=>{
    if(e.Index>=visibleMemories.Count)return;var row=visibleMemories[e.Index];var item=StartCard(e);
-   CardText(e.Graphics,item,row.Name,$"{Format(row.Khz)} kHz  ·  {row.Mode}  ·  {row.Bank}");
+   bool favorite=presets.Any(x=>x.Khz==row.Khz&&x.Mode==row.Mode);
+   CardText(e.Graphics,item,(favorite?"★ ":"")+row.Name,$"{Format(row.Khz)} kHz · {row.Mode} · {PresetSchedule(row)}");
   });
   DescribeRows(receiverList,i=>i<visibleReceivers.Count?$"{visibleReceivers[i].Name}\n{visibleReceivers[i].Place} · {visibleReceivers[i].Protocol}":null);
-  DescribeRows(memoryList,i=>i<visibleMemories.Count?$"{visibleMemories[i].Name}\n{Format(visibleMemories[i].Khz)} kHz · {visibleMemories[i].Mode} · {visibleMemories[i].Bank}\n{visibleMemories[i].Note}":null);
-  DescribeRows(scheduleList,i=>i<visibleBroadcasts.Count?$"{visibleBroadcasts[i].Name} · {Format(visibleBroadcasts[i].Khz)} kHz\n{visibleBroadcasts[i].Hours} UTC · {visibleBroadcasts[i].Language} · {visibleBroadcasts[i].Target}":null);
+  DescribeRows(memoryList,i=>i<visibleMemories.Count?$"{visibleMemories[i].Name}\n{Format(visibleMemories[i].Khz)} kHz · {visibleMemories[i].Mode} · {visibleMemories[i].Bank}\n{PresetSchedule(visibleMemories[i])}\n{visibleMemories[i].Note}":null);
+  DescribeRows(scheduleList,i=>i<visibleBroadcasts.Count?$"{visibleBroadcasts[i].Name} · {Format(visibleBroadcasts[i].Khz)} kHz\n{ListingAt(visibleBroadcasts[i]).Label} · {visibleBroadcasts[i].Hours} UTC · {visibleBroadcasts[i].Language} · {visibleBroadcasts[i].Target}\nReception and station identity are not confirmed by this schedule.":null);
   DescribeRows(logList,i=>i<entries.Count?entries[i].Note:null);
  }
  static void DesignCombo(ComboBox c){

@@ -5,6 +5,7 @@ partial class ConsoleWindow {
  readonly TextBox memoryFind=new();
  readonly ComboBox memoryBank=new PanelCombo();
  readonly Label memoryHint=new();
+ readonly Button memoryGuide=ButtonFor("On Air");
  readonly ComboBox rxScope=new PanelCombo();
  readonly List<QuickDial> recentDials=new();
  List<Memory> visibleMemories=new();
@@ -22,7 +23,7 @@ partial class ConsoleWindow {
   recentDials.AddRange(recentPersisted.Take(40));
   if(ReadList<double>(Paths("scan.json")).FirstOrDefault() is double n && n is >=-120 and <=-45)scanThreshold=n;
   Style(memoryFind,100,"Search memory banks");
-  memoryFind.PlaceholderText="Station, frequency, mode…";memoryFind.Dock=DockStyle.Fill;
+  memoryFind.PlaceholderText="Search this bank: station, kHz, mode…";memoryFind.Dock=DockStyle.Fill;
   Style(memoryBank,190,"Preset bank");
   memoryBank.Items.Add(Catalog.All);
   memoryBank.Items.Add(Catalog.FavoriteBank);
@@ -37,7 +38,10 @@ partial class ConsoleWindow {
   memoryList.DoubleClick+=(_,_)=>TuneMemory();
   memoryList.KeyDown+=(_,e)=>{if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;TuneMemory();}};
   CaptionControl(memoryHint);
-  var buttons=SideRow(ButtonFor("Tune",TuneMemory),ButtonFor("★ Save",PinMemory),ButtonFor("Scan bank",ScanBank),ButtonFor("Setup",ScannerSetup));
+  memoryGuide.Click+=(_,_)=>FindPresetListings();
+  memoryGuide.AccessibleName="Look up preset frequency in On Air";
+  details.SetToolTip(memoryGuide,"Find scheduled listings at this frequency without retuning.");
+  var buttons=SideRow(ButtonFor("Tune",TuneMemory),ButtonFor("★ Save",PinMemory),ButtonFor("Scan bank",ScanBank),memoryGuide);
   var p=Page("Presets",new[]{42,43,-1,52,46},memoryFind,SideRow(memoryBank),memoryList,memoryHint,buttons);
   RenderMemories();return p;
  }
@@ -48,14 +52,36 @@ partial class ConsoleWindow {
    Catalog.FavoriteBank=>presets.Select(x=>new Memory(Catalog.FavoriteBank,x.Name,x.Khz,x.Mode,"Saved frequency. Choose Scan bank to scan the displayed favorites.")),
    Catalog.RecentBank=>recentDials.Select(x=>new Memory(Catalog.RecentBank,"Previously tuned",x.Khz,x.Mode,"Recent manual tune.")),
    _=>Catalog.Memories};
+  var prior=memoryList.SelectedIndex>=0&&memoryList.SelectedIndex<visibleMemories.Count?visibleMemories[memoryList.SelectedIndex]:null;
   visibleMemories=source.Where(x=>(group==Catalog.All||group==x.Bank)&&Matches(memoryFind.Text,x.Bank,x.Name,Format(x.Khz),x.Mode,x.Note)).ToList();
   memoryList.BeginUpdate();memoryList.Items.Clear();
   memoryList.Items.AddRange(visibleMemories.Select(x=>$"{Format(x.Khz),8}  {x.Mode,-3}   {x.Name}").Cast<object>().ToArray());
+  if(prior is not null)memoryList.SelectedIndex=visibleMemories.FindIndex(x=>x.Khz==prior.Khz&&x.Mode==prior.Mode&&x.Name==prior.Name);
   memoryList.EndUpdate();ShowMemory();
  }
  void ShowMemory(){
-  memoryHint.Text=memoryList.SelectedIndex>=0&&memoryList.SelectedIndex<visibleMemories.Count?visibleMemories[memoryList.SelectedIndex].Note:
-   $"{visibleMemories.Count} presets or recent tunes. Double-click to tune.";
+  if(memoryList.SelectedIndex<0||memoryList.SelectedIndex>=visibleMemories.Count){
+   memoryGuide.Enabled=false;
+   memoryHint.Text=visibleMemories.Count==0?"No presets match this bank and search.":$"{visibleMemories.Count} presets · Enter or double-click to tune.";
+   details.SetToolTip(memoryHint,memoryHint.Text);return;
+  }
+  memoryGuide.Enabled=true;
+  var preset=visibleMemories[memoryList.SelectedIndex];
+  var note=PresetSchedule(preset);
+  var hits=ListingsAt(preset);
+  var names=hits is null?"":string.Join(", ",hits.Select(x=>x.Name).Distinct(StringComparer.OrdinalIgnoreCase).Take(3));
+  var schedule=string.IsNullOrEmpty(names)?"":$"\nListed on this frequency: {names}. Station identity unverified.";
+  memoryHint.Text=note+" · "+preset.Note;
+  details.SetToolTip(memoryHint,preset.Name+" · "+Format(preset.Khz)+" kHz "+preset.Mode+"\n"+memoryHint.Text+schedule);
+ }
+ void FindPresetListings(){
+  if(memoryList.SelectedIndex<0||memoryList.SelectedIndex>=visibleMemories.Count)return;
+  var preset=visibleMemories[memoryList.SelectedIndex];
+  side.SelectedIndex=2;
+  scheduleTimeFilter.SelectedIndex=2; // Show upcoming or older slots when none is scheduled now.
+  findStation.Text=Format(preset.Khz)+" kHz";
+  RenderSchedule();
+  scheduleList.Focus();
  }
  void TuneMemory(){
   if(memoryList.SelectedIndex<0||capture is not null||busy)return;

@@ -43,16 +43,19 @@ partial class ConsoleWindow {
   clearest.Enabled=b is not null&&!probingClear;
   recommendedListen.Enabled=pick is not null;
   alternateListen.Enabled=alternate is not null;
-  string mode=b is null?"":ReceiverSuggestions.Mode(b);
-  string suffix=mode=="USB"?"USB · intermittent traffic; station identity unverified":"AM · program identity unverified";
-  recommendationHint.Text=b is null?"Select a station for a receiver suggestion.":pick is null?
-   (loadingHfcc?"Looking up the transmitter…":"Transmitter site unknown. Try a receiver manually.")+"\n"+suffix:
-   $"SUGGESTED  {ShortReceiverName(pick.Receiver)}\n{pick.Reason}\n{suffix}";
-  if(alternate is not null)recommendationHint.Text+=$"\nANOTHER  {ShortReceiverName(alternate)}";
-  if(b is not null&&Programme(b) is { } show)
-   recommendationHint.Text=(show.Title is { } title?$"SCHEDULED PROGRAM  {title}":show.Detail)+"\n"+recommendationHint.Text;
+  string guide=b is not null&&Programme(b) is { } show
+   ?(show.Title is { } title?$"Scheduled program: {title}":show.Detail):"";
+  string timing=b is null?"":$"{ListingAt(b).Label} · {b.Hours} UTC";
+  string route=pick is null?(loadingHfcc?"Looking up the transmitter…":"Choose a receiver manually."):
+   $"Try {ShortReceiverName(pick.Receiver)}";
+  recommendationHint.Text=b is null?"Select a listing to see its airtime and receiver options.":
+   timing+"\n"+(guide.Length>0?guide:route);
+  var full=string.Join("\n",new[]{recommendationHint.Text,guide.Length>0?route:"",pick?.Reason??"",
+   alternate is null?"":"Alternate: "+ShortReceiverName(alternate),
+   "Listed airtimes and signal detection do not verify the program."}.Where(x=>x.Length>0));
+  recommendationHint.AccessibleDescription=full;
   details.SetToolTip(alternateListen,alternate is null?"No alternate receiver available.":"Try "+alternate.Name+" without automatically switching again.");
-  details.SetToolTip(recommendationHint,recommendationHint.Text);
+  details.SetToolTip(recommendationHint,full);
   RefreshOnAirEvidence();
  }
  async Task ListenRecommended(bool alternate=false){
@@ -71,13 +74,12 @@ partial class ConsoleWindow {
   if(probingClear&&!Equals(b,onAirAttempt))return;
   if(b is not null&&Equals(lastComparisonStation,b)&&comparisonNote is not null){SetOnAirEvidence(comparisonNote);return;}
   if(b is null){SetOnAirEvidence("");return;}
-  string scheduled=b.IsOn(DateTimeOffset.UtcNow)?"Scheduled now":"Not scheduled now";
   if(!Equals(b,onAirAttempt)){
-   SetOnAirEvidence(scheduled+" · reception unchecked");return;
+   SetOnAirEvidence("Reception unchecked · schedule only");return;
   }
-  if(onAirConnecting){SetOnAirEvidence(scheduled+" · opening "+ShortReceiverName(onAirAttemptReceiver!));return;}
+  if(onAirConnecting){SetOnAirEvidence("Opening "+ShortReceiverName(onAirAttemptReceiver!));return;}
   if(onAirFailure is { } failure){SetOnAirEvidence(failure);return;}
-  if(!MatchesOnAirDial(b)){SetOnAirEvidence(scheduled+" · reception unchecked");return;}
+  if(!MatchesOnAirDial(b)){SetOnAirEvidence("Reception unchecked · schedule only");return;}
   if(onAirCompared is not null){SetOnAirEvidence(onAirCompared);return;}
   var label=onAirSignalAt!=0&&Environment.TickCount64-onAirSignalAt<=3500?"Signal detected · station unverified":"Tuned · no signal confirmed";
   SetOnAirEvidence(label);
