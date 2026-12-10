@@ -39,6 +39,34 @@ def check_pe(app, version, revision):
         raise ValueError("Launcher does not contain this application's release version, revision and DLL binding.")
 
 
+
+def pe_text(app):
+    pe = struct.unpack_from("<I", app, 0x3c)[0]
+    count, optional = struct.unpack_from("<H12xH", app, pe + 6)
+    table = pe + 24 + optional
+    for at in range(table, table + count * 40, 40):
+        if app[at:at + 8].rstrip(b"\0") == b".text":
+            length, offset = struct.unpack_from("<II", app, at + 16)
+            return app[offset:offset + length]
+    raise ValueError("Missing native code section.")
+
+
+def select_apphost_pack(assets, exe):
+    roots = list(map(Path, assets["packageFolders"]))
+    sdk = run(DOTNET, "--version")
+    for line in run(DOTNET, "--list-sdks").splitlines():
+        if line.startswith(sdk + " [") and line.endswith("]"):
+            roots.append(Path(line.split("[", 1)[1][:-1]).parent / "packs")
+    sections = pe_text(exe)
+    for root in roots:
+        for name in (APPHOST_PACK, "Microsoft.NETCore.App.Host.win-x64"):
+            for pack in sorted((root / name).glob("*"), reverse=True):
+                template = pack / "runtimes" / "win-x64" / "native" / "apphost.exe"
+                if template.is_file() and (pack / "LICENSE.TXT").is_file() and pe_text(template.read_bytes()) == sections:
+                    return pack
+    raise ValueError("Could not match the apphost's native code to an installed Microsoft host pack and notices.")
+
+
 def main():
     parser = ArgumentParser()
     parser.add_argument("destination", nargs="?", type=Path, default=ROOT / "dist")
@@ -67,12 +95,6 @@ def main():
                         "-p:AppHostDotNetSearch=Global", "-p:IncludeSourceRevisionInInformationalVersion=true",
                         f"-p:SourceRevisionId={revision}", "-o", str(output)], cwd=source, check=True)
         assets = json.loads((obj / "project.assets.json").read_text(encoding="utf-8"))
-        runtime = next(x["version"] for x in assets["project"]["frameworks"]["net10.0-windows7.0"]["downloadDependencies"]
-                       if x["name"].lower()==APPHOST_PACK).strip("[]")
-        pack = next((Path(p) / APPHOST_PACK / runtime for p in assets["packageFolders"]
-                     if (Path(p) / APPHOST_PACK / runtime / "LICENSE.TXT").is_file()), None)
-        if pack is None:
-            raise ValueError("The selected apphost pack's redistribution notices were not found.")
         files = {}
         for path in output.iterdir():
             if not path.is_file() or not ALLOWED.fullmatch(path.name):
@@ -80,6 +102,8 @@ def main():
             files[path.name] = path.read_bytes()
         exe = files[STEM + ".exe"]
         check_pe(exe, version, revision)
+        pack = select_apphost_pack(assets, exe)
+        runtime = pack.name
         if (version + "+" + revision).encode() not in files[STEM + ".dll"]:
             raise ValueError("Managed DLL revision does not match source.")
         runtimeconfig = json.loads(files[STEM + ".runtimeconfig.json"])["runtimeOptions"]
