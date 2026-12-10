@@ -327,7 +327,7 @@ sealed partial class ConsoleWindow : Form {
   var priority=owner+"\n"+brief+"\n"+(busy?"target":connectedReceiver is null?"selected":"active");
   if(receiverStatus.LatestText!=next||priority!=tickerPriority){
    bool important=tickerPriority!=priority;
-   receiverStatus.SetMessage(next,important);
+   receiverStatus.SetMessage(next,important,stationary:issue is not null);
    tickerPriority=priority;
    var announcement=issue is null?null:owner+"\n"+brief;
    if(announcement is not null&&announcement!=lastAnnouncedReceiverError)receiverStatus.AnnounceError(brief);

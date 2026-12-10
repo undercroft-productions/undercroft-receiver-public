@@ -5,7 +5,7 @@ partial class ConsoleWindow {
  sealed class ReceiverTicker : Control {
   const TextFormatFlags MeasureFlags=TextFormatFlags.SingleLine|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix;
   readonly System.Windows.Forms.Timer motion=new(){Interval=40};
-  bool animate=true,hover,overflow,measurementDirty=true;
+  bool animate=true,hover,overflow,measurementDirty=true,fixedNotice;
   long resumeAt,lastFrame;
   float offset;
   int textWidth;
@@ -27,17 +27,19 @@ partial class ConsoleWindow {
     Invalidate();
    };
   }
-  bool CanMove()=>animate&&overflow&&Visible&&!hover&&!Focused&&SystemInformation.UIEffectsEnabled&&
+  bool CanMove()=>animate&&!fixedNotice&&overflow&&Visible&&!hover&&!Focused&&SystemInformation.UIEffectsEnabled&&
    FindForm() is {WindowState:not FormWindowState.Minimized} form&&Form.ActiveForm==form;
   public void UseMotion(bool value){
    if(animate==value)return;
    animate=value;ShowPending();Restart();RefreshMotion();Invalidate();
   }
   // A changing metadata tail must not reset the active lap. Retain only the newest queued frame.
-  public void SetMessage(string value,bool important){
-   if(important||!animate||!overflow||!SystemInformation.UIEffectsEnabled){
+  public void SetMessage(string value,bool important,bool stationary=false){
+   if(fixedNotice!=stationary){fixedNotice=stationary;important=true;}
+   if(important||stationary||!animate||!overflow||!SystemInformation.UIEffectsEnabled){
     pending=null;Text=value;if(important)Restart();
    }else pending=value==Text?null:value;
+   RefreshMotion();
   }
   bool ShowPending(){
    if(pending is not { } value)return false;
@@ -93,7 +95,7 @@ partial class ConsoleWindow {
    overflow=textWidth>box.Width;
    RefreshMotion();
    var flags=MeasureFlags|TextFormatFlags.VerticalCenter|TextFormatFlags.PreserveGraphicsClipping;
-   if(!animate||offset<=0||!overflow)
+   if(!animate||fixedNotice||offset<=0||!overflow)
     TextRenderer.DrawText(e.Graphics,Text,Font,box,ForeColor,flags|TextFormatFlags.EndEllipsis);
    else{
     var state=e.Graphics.Save();
