@@ -166,7 +166,7 @@ On Windows with the **.NET 10 SDK**, run from the repository root:
 ```powershell
 dotnet run --project tests/ReceiverSmoke.csproj -c Release
 dotnet build src/Undercroft.csproj -c Release
-# Optional: reproduce the downloadable ZIP (also needs Visual Studio C++ Build Tools).
+# Optional: reproduce the downloadable ZIP (requires Python 3 and Git).
 ./tools/Package-Windows.ps1
 ```
 

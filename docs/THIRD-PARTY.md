@@ -5,7 +5,7 @@
 - Undercroft Receiver is under the [MIT License](../LICENSE).
 - Portions of the receiver implementation come from [KiwiDX](https://github.com/noakmilo/KiwiDX). Its original [MIT notice](../THIRD-PARTY-KIWIDX.txt) is preserved.
 - [NAudio 2.2.1](https://github.com/naudio/NAudio/tree/v2.2.1) is a NuGet dependency. Its [MIT notice](../THIRD-PARTY-NAUDIO.txt) is included.
-- The official Windows ZIP is framework-dependent: it contains the MIT launcher and managed application, but does not bundle the Microsoft .NET runtime or apphost. Users install the Microsoft .NET Desktop Runtime separately. Windows runtime components are separately licensed by Microsoft. See [.NET redistribution guidance](https://github.com/dotnet/core/blob/main/license-information.md) before redistributing build output. A software license is not a license for RF material heard through the app.
+- The official Windows ZIP is framework-dependent: it contains the managed application and the Microsoft .NET SDK-generated apphost, but no bundled .NET runtime. The apphost license and notices ship in DOTNET-APPHOST-LICENSE.txt and DOTNET-APPHOST-NOTICES.txt. Users install the Microsoft .NET Desktop Runtime separately. Windows runtime components are separately licensed by Microsoft. See [.NET redistribution guidance](https://github.com/dotnet/core/blob/main/license-information.md) before redistributing build output. A software license is not a license for RF material heard through the app.
 
 ## Data and network services
 

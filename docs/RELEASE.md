@@ -1,7 +1,13 @@
-# Preparing the release
+# Preparing the Windows release
 
-Build and test with the Windows workflow for the exact commit you intend to publish. Upload the nested `Undercroft-Receiver-Windows-x64.zip` and its `.sha256` file as release assets. Do not reuse historic private demo EXEs or the CI wrapper ZIP.
+In a clean checkout of the release commit, run `python tools/package-windows.py` (Python 3, Git, and the .NET 10 SDK). On Windows, `tools/Package-Windows.ps1` invokes the same recipe. On any host, pass a destination directory or `--test` for a private testing ZIP.
 
-The downloaded ZIP requires the installed Microsoft .NET 10 Desktop Runtime (x64); it deliberately omits the Microsoft Windows .NET runtime packs and apphost. The MIT launcher uses the installed Windows system libraries and locates the installed dotnet host. CI opens the packaged EXE, not a different executable. The package contains the project, KiwiDX, NAudio, and ZstdSharp licenses and the service/privacy notices. The launcher is not signed. The release is receive-only.
+The build creates a fresh framework-dependent Windows x64 apphost with the application version and source revision. The package tool verifies the launcher architecture, app binding and version before and after zipping, and records the SDK, revision and file hashes in `BUILD-MANIFEST.txt`. The .NET apphost license and third-party notices are included. Do not substitute a previously released EXE or wrapper ZIP.
 
-Suggested release notes: Undercroft Receiver is a Windows listening console for KiwiSDR and compatible OpenWebRX receivers, with presets, scheduled broadcasts, WAV airchecks, and weatherfax/SSTV. Download the ZIP, install the official .NET 10 Desktop Runtime (Windows x64) if needed, extract all files, and run Undercroft Receiver.exe. Classic WebSDR opens in your browser.
+Before publication, download the staged ZIP, check the checksum, extract it normally and exercise that exact EXE on Windows x64:
+- Confirm Explorer's file/product version and start it with the Microsoft .NET 10 Desktop Runtime x64.
+- Check a Windows installation with no .NET 10 Desktop Runtime and another with only its x86 package. The launcher should identify the missing x64 runtime. Do not alter a user's installed runtimes to perform this check.
+- Run the packaged executable with `--smoke-ui` on Windows and run the receiver loopback suite. Check On Air, Presets, resize and display scaling on a real desktop.
+- Publish only the verified ZIP and companion SHA-256 from the same tag.
+
+The launcher is unsigned and does not contain the Desktop Runtime. Extract all files together. This is a receive-only app.
