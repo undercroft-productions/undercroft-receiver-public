@@ -1,6 +1,6 @@
-# Undercroft Receiver · Linux Beta 3
+# Undercroft Receiver · Linux · 2.0.5 Beta 4
 
-This is the Linux beta of the cross-platform listening console, **not** the full Windows feature set. It remembers your receiver and tuning, has a preset library and direct tuning, plays KiwiSDR and UberSDR audio, and shows a KiwiSDR waterfall or an audio activity display where no waterfall is available. Weatherfax/SSTV, Windows-only receiver protocols, and importing Windows settings are not included. It does not control local USB radio hardware.
+This is the Linux beta of the same shared desktop listening console as the Mac build. It remembers your receiver and tuning. See the release notes for supported receiver types and platform differences. It is receive-only and does not control a local USB radio.
 
 ## Install
 
@@ -8,15 +8,17 @@ Use the package for your **x86-64** desktop. No separate .NET install is needed.
 
 | Family | Package | Command from your download directory |
 | --- | --- | --- |
-| Debian / Ubuntu | `undercroft-receiver-1.4.2-beta3-amd64.deb` | `sudo apt install ./undercroft-receiver-1.4.2-beta3-amd64.deb` |
-| Fedora / RHEL-compatible | `undercroft-receiver-1.4.2-0.1.beta3.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-1.4.2-0.1.beta3.x86_64.rpm` |
-| Arch / CachyOS | `undercroft-receiver-1.4.2.beta3-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-1.4.2.beta3-1-x86_64.pkg.tar.zst` |
+| Debian / Ubuntu | `undercroft-receiver-2.0.5-beta4-amd64.deb` | `sudo apt install ./undercroft-receiver-2.0.5-beta4-amd64.deb` |
+| Fedora / RHEL-compatible | `undercroft-receiver-2.0.5-0.1.beta4.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-2.0.5-0.1.beta4.x86_64.rpm` |
+| Arch / CachyOS | `undercroft-receiver-2.0.5.beta4-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-2.0.5.beta4-1-x86_64.pkg.tar.zst` |
 
 Use a current distribution release. The Debian package targets Debian 13 / Ubuntu 24.04 family dependencies. The RPM is intended for Fedora and Enterprise Linux 9 or newer; Enterprise Linux may need an additional repository for OpenAL Soft. The beta packages are local, unsigned packages, not signed distribution repository packages. Verify the downloaded asset against the supplied SHA-256 checksum before installing. If policy requires signed packages, do not disable that policy to install this beta.
 
 ## What changed
 
-The tuning and receiver buttons share a baseline. The receiver strip shows its name, location, protocol, address, and status where available. Long details scroll; hover or Tab to the strip to pause. Clear **Scroll details** to keep it still. Station or program titles are not inferred from frequency.
+The tuner and input buttons stay aligned. The receiver strip shows the name, location, protocol, address and status where available. Long details scroll; hover or Tab to pause. Clear **Scroll details** to keep it still. Schedule listings do not verify reception.
+
+The optional **Weather** control is off by default. Enter a US ZIP code or city only if you want a local reading. Place searches use Open-Meteo or Zippopotam.us; forecasts use rounded coordinates and do not request device location.
 
 Report bugs in [GitHub Issues](https://github.com/undercroft-productions/undercroft-receiver-public/issues). Include the distro/version, X11 or Wayland, receiver type, steps, and what you saw or heard. Do not include private receiver URLs or passwords.
 

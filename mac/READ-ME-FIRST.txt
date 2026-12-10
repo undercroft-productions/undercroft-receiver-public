@@ -1,5 +1,5 @@
-UNDERCROFT RECEIVER — MAC BETA 4
-Apple Silicon only • macOS Golden Gate 27
+UNDERCROFT RECEIVER — 2.0.5 · MAC BETA 5
+Apple Silicon only • macOS 27 or later
 
 1. Extract the entire ZIP with Archive Utility, then move Undercroft Receiver.app
    to Applications (or run it from the extracted folder). No .NET install.
@@ -22,10 +22,11 @@ block the first launch. If the system offers a per-app “Open Anyway” option,
 only use it for this expected build after verifying its SHA-256. Never disable
 Gatekeeper. If it won't offer a per-app exception, report the exact message.
 
-This beta includes listening, presets and a live KiwiSDR spectrum/waterfall.
-It does not yet have the full Windows feature set (On Air, Image Desk,
-recording, logbook, or direct USB control). Directory refresh contacts
-Receiverbook only when clicked. Connecting contacts the receiver you choose.
+The macOS build uses the same shared desktop tools as Linux. See DESKTOP-PARITY.md and the release
+notes for the receiver types and features covered by this beta. An On Air
+schedule listing does not verify that a receiver is hearing that station.
+This app is receive-only; it does not control a locally connected USB radio.
+Optional Weather is off by default and does not request device location.
 
 Report bugs at https://github.com/undercroft-productions/undercroft-receiver-public/issues
 Do not include private receiver addresses or credentials.

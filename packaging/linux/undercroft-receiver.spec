@@ -1,7 +1,7 @@
 Name:           undercroft-receiver
-Version:        1.4.2
-Release:        0.1.beta3
-Summary:        Desktop listening console for KiwiSDR and UberSDR
+Version:        2.0.5
+Release:        0.1.beta4
+Summary:        Desktop listening console for network SDR receivers
 License:        MIT
 URL:            https://github.com/undercroft-productions/undercroft-receiver-public
 ExclusiveArch:  x86_64
@@ -15,7 +15,7 @@ Requires:       libXi, libXrandr, libXcursor, libxcb, libXrender, ca-certificate
 %global _rpmformat 4
 
 %description
-Undercroft Receiver is a listening console for KiwiSDR and UberSDR
+Undercroft Receiver is a listening console for network SDR receivers
 with controls styled after vintage hi-fi equipment. This self-contained
 Linux beta runs on x86-64 desktops using X11 or XWayland.
 

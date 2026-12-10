@@ -105,8 +105,10 @@ sealed class TuningDisplay : Control
     long beatTicks;
     double hz=9395000;
     int zoom=10;
+    double center=9395000,configuredSpan=0;
     bool active, audioOnly, pulsing;
     string? lossPending, lossReason;
+    string noticeTitle="Choose a receiver",noticeDetail="Select a receiver in Library.";
     public bool Active { get=>active; set { active=value; InvalidateVisual(); } }
     internal bool IsAudioOnly => audioOnly;
     static uint Map(int b)
@@ -115,9 +117,16 @@ sealed class TuningDisplay : Control
         uint r=(uint)(8+238*Math.Pow(t,3)),g=(uint)(18+226*Math.Pow(t,1.6)),bl=(uint)(33+214*Math.Sqrt(t));
         return 0xFF000000 | r<<16 | g<<8 | bl;
     }
-    public void SetDial(double f,int z,bool clear)
+    public void SetNotice(string title,string detail)
     {
-        hz=f; zoom=z; if(clear) ClearSpectra();
+        if(noticeTitle==title&&noticeDetail==detail)return;
+        noticeTitle=title;noticeDetail=detail;
+        Avalonia.Automation.AutomationProperties.SetName(this,title+". "+detail);
+        InvalidateVisual();
+    }
+    public void SetDial(double f,int z,bool clear,double? centerHz=null,double? spanHz=null)
+    {
+        hz=f; zoom=z;center=centerHz??f;configuredSpan=spanHz??0; if(clear) ClearSpectra();
         InvalidateVisual();
     }
     public void Reset()
@@ -167,11 +176,11 @@ sealed class TuningDisplay : Control
         double w=Bounds.Width,h=Bounds.Height;
         if(w<10||h<10) return;
         c.DrawRectangle(Canvas,Line,new Rect(0.5,0.5,w-1,h-1),10,10);
-        if(audioOnly||!Active)
+        if(audioOnly||!Active||trace is not { Length:>0 })
         {
             double cx=w/2;
-            var title=Glass.Label(Active?"LIVE AUDIO":"RECEIVER STANDBY",15,Blue,bold:true);
-            var detail=Glass.Label(Active?(lossReason??"This receiver does not supply a waterfall."):"Select a receiver and press Start receiver.",12,Dim);
+            var title=Glass.Label(Active&&audioOnly?"LIVE AUDIO":noticeTitle,15,Blue,bold:true);
+            var detail=Glass.Label(Active&&audioOnly?(lossReason??"This receiver does not supply a waterfall."):noticeDetail,12,Dim);
             foreach(var line in new[]{title,detail})
             {
                 line.MaxTextWidth=Math.Max(1,w-20);
@@ -179,7 +188,7 @@ sealed class TuningDisplay : Control
                 line.MaxLineCount=1;
             }
             double textHeight=title.Height+6+detail.Height;
-            double antennaHeight=Active && h>=textHeight+80 ? 71:0;
+            double antennaHeight=Active && audioOnly && h>=textHeight+80 ? 71:0;
             double top=Math.Max(3,(h-textHeight-antennaHeight)/2);
             using var clip=c.PushClip(new Rect(1,1,Math.Max(1,w-2),Math.Max(1,h-2)));
             if(antennaHeight>0)
@@ -198,12 +207,14 @@ sealed class TuningDisplay : Control
         double row=Math.Min(126,h*0.38);
         c.DrawRectangle(Scope,null,new Rect(1,1,w-2,row));
         c.DrawImage(image,new Rect(0,0,ImageWidth,ImageRows),new Rect(1,row,w-2,h-row-1));
-        c.DrawLine(Trace,new Point(w/2,23),new Point(w/2,h-1));
+        var span=configuredSpan>0?configuredSpan:30_000_000/Math.Pow(2,zoom);
+        var carrier=Math.Clamp(w*((hz-center)/span+.5),1,w-1);
+        c.DrawLine(Trace,new Point(carrier,23),new Point(carrier,h-1));
         for(int i=0;i<=4;i++)
         {
-            double x=10+(w-20)*i/4, span=30_000_000/Math.Pow(2,zoom);
+            double x=10+(w-20)*i/4;
             if(i is >0 and <4 && i!=2) c.DrawLine(Line,new Point(x,24),new Point(x,row));
-            string label=((hz+(i-2)*span/4)/1000).ToString("0.0",CultureInfo.InvariantCulture);
+            string label=((center+(i-2)*span/4)/1000).ToString("0.0",CultureInfo.InvariantCulture);
             Glass.Text(c,label,Math.Clamp(x-21,8,w-58),6,10,Dim,RadioWindow.DialFont);
         }
         if(trace is not { Length:>0 } data) return;

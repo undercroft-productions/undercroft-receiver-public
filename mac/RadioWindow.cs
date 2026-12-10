@@ -9,18 +9,20 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using KiwiDX;
 
-sealed class RadioWindow : Window
+sealed partial class RadioWindow : Window
 {
     static IBrush Ink(string hex) => new SolidColorBrush(Color.Parse(hex));
     static readonly IBrush Green = Ink("#A3F5A8"), Dim = Ink("#A2B1B9"), Slate = Ink("#303C43");
     readonly DialFace face = new();
     readonly TuningDisplay display = new();
     readonly ComboBox receivers = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly ComboBox protocol = new() { ItemsSource = new[] { "KiwiSDR", "UberSDR" }, SelectedIndex = 0 };
-    readonly ComboBox modes = new() { ItemsSource = new[] { "AM", "USB", "LSB", "CW", "NFM" }, SelectedIndex = 0 };
+    readonly ComboBox protocol = new() { ItemsSource = new[] { "KiwiSDR", "UberSDR", "OpenWebRX", "SDRconnect", "WebSDR" }, SelectedIndex = 0 };
+    readonly ComboBox modes = new() { ItemsSource = new[] { "AM", "USB", "LSB", "CW", "NFM", "WFM" }, SelectedIndex = 0 };
+    readonly ComboBox profiles = new(){IsVisible=false,HorizontalAlignment=HorizontalAlignment.Stretch};
+    double? profileCenter, profileSpan;
     readonly TextBox address = new() { Watermark = "Receiver URL or host:port" };
 #if UNDERCROFT_LINUX
-    internal const string PlatformTitle = "Linux Beta 3", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
+    internal const string PlatformTitle = "2.0.5 Linux Beta 4", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Control;
     static string ConfigurationPath()
     {
@@ -31,7 +33,7 @@ sealed class RadioWindow : Window
     }
     static IAudioPlayer DefaultAudio(double value) => new OpenAlPlayer(value);
 #else
-    internal const string PlatformTitle = "Mac Beta 4", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
+    internal const string PlatformTitle = "2.0.5 Mac Beta 5", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Meta;
     static string ConfigurationPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "Library", "Application Support", "Undercroft Receiver", "mac-pilot.json");
@@ -42,7 +44,7 @@ sealed class RadioWindow : Window
     readonly ReceiverTicker ticker=new();
     readonly CheckBox scroll=new() { Content="Scroll details", IsChecked=true, FontSize=12, MinHeight=32,
         VerticalContentAlignment=VerticalAlignment.Center };
-    const string ReadyNotice="Choose a receiver and start listening.";
+    const string ReadyNotice="Ready · start receiver.";
     string notice=ReadyNotice;
     (string Address,string Protocol) savedRoute;
     (Uri Address,string Protocol)? attemptedRoute;
@@ -52,9 +54,10 @@ sealed class RadioWindow : Window
     readonly Button connect = ButtonFor("Start receiver", true);
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(60) };
     readonly string configPath;
-    readonly List<ReceiverEntry> entries = Catalog.Featured.Where(x=>x.Protocol=="KiwiSDR").ToList();
+    readonly List<ReceiverEntry> entries = Catalog.Featured.Where(x=>x.Protocol is "KiwiSDR" or "UberSDR" or "OpenWebRX" or "SDRconnect" or "WebSDR").ToList();
     KiwiClient? kiwi;
     UberSdrClient? uber;
+    IDesktopProfiledReceiver? extra;
     IAudioPlayer? audio;
     readonly Func<double,IAudioPlayer> createAudio;
     bool busy, active, shuttingDown;
@@ -64,29 +67,35 @@ sealed class RadioWindow : Window
     bool closingRequested;
     int session, zoom = 10;
     double hz = 9_395_000;
+    string currentMode="AM";
+    readonly DecoderDesk decoderDesk;
     public RadioWindow() : this(DefaultAudio) { }
     internal RadioWindow(Func<double,IAudioPlayer> createAudio, string? preferencesFile=null)
     {
         this.createAudio=createAudio;
         configPath=preferencesFile??ConfigurationPath();
+        decoderDesk=new DecoderDesk(createAudio,khz=>SetDial(khz,"USB"),()=>active,()=>busy||active);
+        LoadWorkbench();
         savedRoute=(entries[0].Address,"KiwiSDR");
         AutomationProperties.SetName(frequency,"Frequency in kHz");
         AutomationProperties.SetName(modes,"Demodulation mode");
         AutomationProperties.SetName(receivers,"Preset receiver");
         AutomationProperties.SetName(protocol,"Receiver protocol");
         AutomationProperties.SetName(address,"Receiver address");
+        AutomationProperties.SetName(profiles,"OpenWebRX profile");
+        profiles.SelectionChanged+=(_,_)=>{if(profiles.IsVisible&&profiles.SelectedItem is ProfileOption choice)extra?.SelectProfile(choice.Id);};
         AutomationProperties.SetName(volume,"Audio volume");
         AutomationProperties.SetLiveSetting(status,AutomationLiveSetting.Polite);
         ticker.DetailsRequested+=async()=>await ShowDetailsAsync();
         Title = "Undercroft Receiver · " + PlatformTitle;
-        Width = 1190; Height = 765; MinWidth = 810; MinHeight = 560;
+        Width = 1190; Height = 765; MinWidth = 810; MinHeight = 675;
         Background = Ink("#080D11"); Foreground = Ink("#E5EAEE");
         address.Text = entries[0].Address;
         receivers.ItemsSource = entries;
         receivers.SelectedIndex = 0;
         receivers.SelectionChanged += (_, _) =>
         {
-            if (receivers.SelectedItem is ReceiverEntry rx) { protocol.SelectedIndex = rx.Protocol=="UberSDR"?1:0; address.Text = rx.Address; }
+            if (receivers.SelectedItem is ReceiverEntry rx) { protocol.SelectedItem=rx.Protocol; address.Text = rx.Address; }
         };
         address.TextChanged+=(_,_)=>TargetChanged();
         protocol.SelectionChanged+=(_,_)=>TargetChanged();
@@ -98,9 +107,10 @@ sealed class RadioWindow : Window
         connect.Click += (_, _) => Toggle();
         volume.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) audio?.SetVolume(volume.Value/100); };
         frequency.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Tune(); e.Handled=true; } };
-        modes.SelectionChanged += (_, _) => { if (active) Tune(); };
+        modes.SelectionChanged += (_, _) => { if (active&&!settingDial) Tune(); };
         KeyDown += (_, e) =>
         {
+            if(e.Key==Key.Escape&&activeDesk is not null&&!receivers.IsDropDownOpen&&!profiles.IsDropDownOpen&&!protocol.IsDropDownOpen&&!modes.IsDropDownOpen){SetDesk(null);e.Handled=true;return;}
             if ((e.KeyModifiers & QuickTuneModifier) != 0 && e.Key == Key.L) { frequency.Focus(); frequency.SelectAll(); e.Handled = true; }
         };
         Content = BuildLayout();
@@ -114,6 +124,7 @@ sealed class RadioWindow : Window
         timer.Tick += (_, _) =>
         {
             PollAudioFailure();
+            AdvanceWorkbench();
             face.Advance();
             display.Advance();
             ticker.Advance(Environment.TickCount64,IsActive&&WindowState!=WindowState.Minimized);
@@ -125,6 +136,7 @@ sealed class RadioWindow : Window
             }
         };
         timer.Start();
+        Closed+=(_,_)=>{FinishRecording();decoderDesk.Dispose();};
         Closing += async (_, e) =>
         {
             if (shuttingDown) return;
@@ -167,7 +179,9 @@ sealed class RadioWindow : Window
         rxPane.Children.Add(Legend("02  /  RECEIVER  /  INPUT"));
         var addressRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing=7 };
         addressRow.Children.Add(address); Place(addressRow,protocol,0,1);
-        Place(rxPane,receivers,1); Place(rxPane,addressRow,2);
+        var receiverRow=new Grid{ColumnDefinitions=new ColumnDefinitions("*,Auto"),ColumnSpacing=7};
+        receiverRow.Children.Add(receivers);Place(receiverRow,profiles,0,1);
+        Place(rxPane,receiverRow,1); Place(rxPane,addressRow,2);
         var rxActions=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), ColumnSpacing=5 };
         rxActions.Children.Add(Horizontal(connect,Click("Refresh",async()=>await RefreshAsync())));
         Place(rxActions,scroll,0,1);
@@ -179,57 +193,13 @@ sealed class RadioWindow : Window
             CornerRadius=new CornerRadius(5), Child=ticker },1);
         Add(connectionLayout,1);
 
-        var middle = new Grid { ColumnDefinitions=new ColumnDefinitions("*,255"), ColumnSpacing=10 };
-        middle.Children.Add(display);
-        var banks = new ComboBox { ItemsSource = new[] { Catalog.All }.Concat(Catalog.Memories.Select(m => m.Bank).Distinct()).ToArray(),
-            SelectedIndex = 0, HorizontalAlignment=HorizontalAlignment.Stretch };
-        AutomationProperties.SetName(banks,"Preset bank");
-        var stationList = new ListBox { Background=Brushes.Transparent };
-        AutomationProperties.SetName(stationList,"Station frequency presets; not a live schedule");
-        var recall=Click("Tune",()=>TunePreset());
-        AutomationProperties.SetName(recall,"Tune selected preset");
-        ToolTip.SetTip(recall,"Tune the selected frequency preset; schedule and reception are not verified.");
-        recall.IsEnabled=false;
-        stationList.SelectionChanged+=(_,_)=>recall.IsEnabled=stationList.SelectedItem is not null;
-        void Rebuild()
-        {
-            stationList.ItemsSource = Catalog.Memories.Where(m=>banks.SelectedIndex<=0 || Equals(m.Bank,banks.SelectedItem)).Select(m =>
-                {
-                    var dialLabel=FormattableString.Invariant($"{m.Khz:0.###} kHz · {m.Mode}");
-                    var row=new ListBoxItem { Tag=m, Content=new StackPanel { Spacing=2, Children = {
-                    new TextBlock { Text=m.Name, TextTrimming=TextTrimming.CharacterEllipsis },
-                    new TextBlock { Text=dialLabel, Foreground=Green, FontSize=11 }
-                    } } };
-                    AutomationProperties.SetName(row,$"{m.Name}, {dialLabel}");
-                    return row;
-                }).ToArray();
-        }
-        void TunePreset()
-        {
-            if(busy) return;
-            if (stationList.SelectedItem is ListBoxItem { Tag: Memory preset })
-            {
-                frequency.Text=preset.Khz.ToString("0.###",CultureInfo.InvariantCulture);
-                modes.SelectedItem=preset.Mode;
-                if (modes.SelectedIndex<0) modes.SelectedIndex=0;
-                Tune();
-            }
-        }
-        banks.SelectionChanged += (_,_)=>Rebuild(); Rebuild();
-        stationList.DoubleTapped += (_,_)=>TunePreset();
-        stationList.KeyDown+=(_,e)=> { if(e.Key==Key.Enter) { TunePreset(); e.Handled=true; } };
-        var stations=new Grid { RowDefinitions=new RowDefinitions("Auto,Auto,*"), RowSpacing=5 };
-        stations.Children.Add(Legend("PRESETS  /  FREQUENCY MEMORY"));
-        var options=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), ColumnSpacing=6 };
-        options.Children.Add(banks); Place(options,recall,0,1);
-        Place(stations,options,1);
-        Place(stations,stationList,2);
-        var side=Case(stations); Grid.SetColumn(side,1); middle.Children.Add(side);
-        Add(middle,2);
-        var footer=new Grid { ColumnDefinitions=new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing=12 };
-        footer.Children.Add(Horizontal(Legend("VOLUME"),volume,Click("Zoom −",()=>Zoom(-1)),Click("Zoom +",()=>Zoom(1))));
-        status.VerticalAlignment=VerticalAlignment.Center; Grid.SetColumn(status,1); footer.Children.Add(status);
-        utc.VerticalAlignment=VerticalAlignment.Center; Grid.SetColumn(utc,2); footer.Children.Add(utc);
+        Add(BuildWorkbench(),2);
+        var footer=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto"), RowDefinitions=new RowDefinitions("Auto,Auto"), ColumnSpacing=12,RowSpacing=6 };
+        var lower=Horizontal(Legend("VOLUME"),volume,Click("Zoom −",()=>Zoom(-1)),Click("Zoom +",()=>Zoom(1)),recordWav,
+            libraryButton,cwButton,imagesButton);
+        footer.Children.Add(lower);Grid.SetColumnSpan(lower,2);
+        status.VerticalAlignment=VerticalAlignment.Center;Place(footer,status,1);
+        utc.VerticalAlignment=VerticalAlignment.Center;Place(footer,Horizontal(BuildWeather(),utc),1,1);
         Add(Case(footer),3);
         return layout;
     }
@@ -256,11 +226,25 @@ sealed class RadioWindow : Window
     static Button Click(string name,Action action) { var b=ButtonFor(name); b.Click+=(_,_)=>action(); return b; }
     static Button Click(string name,Func<Task> action) { var b=ButtonFor(name); b.Click+=async (_,_)=>await action(); return b; }
     string Mode => modes.SelectedItem as string ?? "AM";
-    int Bandwidth => Mode switch { "AM"=>6000, "CW"=>500, "NFM"=>8000, _=>2600 };
+    int Bandwidth => Mode switch { "AM"=>6000, "CW"=>500, "NFM"=>8000, "WFM"=>150000, _=>2600 };
+    record ProfileOption(string Id,string Name){public override string ToString()=>Name;}
+    bool Connected=>kiwi?.IsConnected==true||uber?.IsConnected==true||extra?.IsConnected==true;
+    void SetWaterfall(bool clear=true)
+    {
+        var span=30_000_000/Math.Pow(2,zoom);
+        double center=hz;
+        if(profileSpan is >0&&profileCenter is { } p)
+        {
+            span=Math.Min(span,profileSpan.Value);
+            center=Math.Clamp(hz,p-(profileSpan.Value-span)/2,p+(profileSpan.Value-span)/2);
+        }
+        display.SetDial(hz,zoom,clear,center,span);
+        extra?.SetView(center,span);
+    }
     void Zoom(int change)
     {
         zoom=Math.Clamp(zoom+change,4,14);
-        kiwi?.SetWaterfallView(zoom,hz); display.SetDial(hz,zoom,clear:true);
+        kiwi?.SetWaterfallView(zoom,hz);SetWaterfall();
     }
     bool Tune()
     {
@@ -268,19 +252,34 @@ sealed class RadioWindow : Window
         double multiplier=1000;
         if(raw.EndsWith("MHz",StringComparison.OrdinalIgnoreCase)) { multiplier=1_000_000; raw=raw[..^3].Trim(); }
         else if(raw.EndsWith("kHz",StringComparison.OrdinalIgnoreCase)) raw=raw[..^3].Trim();
-        if(!double.TryParse(raw,NumberStyles.Float,CultureInfo.InvariantCulture,out var dial) || !double.IsFinite(dial) || dial*multiplier is <10000 or >30000000)
-        { ShowSession("Enter 10–30000 kHz, or use a suffix like 9.395 MHz."); frequency.Focus(); return false; }
-        var previous = hz; hz=dial*multiplier;
+        if(!double.TryParse(raw,NumberStyles.Float,CultureInfo.InvariantCulture,out var dial) || !ReceiverCapabilities.Accepts(ProtocolName,dial*multiplier/1000))
+        {
+            var range=ReceiverCapabilities.Range(ProtocolName);
+            ShowSession(FormattableString.Invariant($"Enter {range.Min:0}–{range.Max:0} kHz, or use a suffix like 9.395 MHz."));
+            frequency.Focus(); return false;
+        }
+        if(Mode=="WFM"&&ProtocolName!="SDRconnect")
+        {
+            var oldSetting=settingDial;settingDial=true;
+            try{modes.SelectedItem="AM";}finally{settingDial=oldSetting;}
+        }
+        var previous=hz;var oldMode=currentMode;hz=dial*multiplier;currentMode=Mode;
+        if(previous!=hz||oldMode!=currentMode)decoderDesk.SourceChanged("Dial changed · start a new live decode.");
         frequency.Text=(hz/1000).ToString("0.###",CultureInfo.InvariantCulture);
-        display.SetDial(hz,zoom,clear:previous!=hz);
+        SetWaterfall(clear:previous!=hz);
         if(active && kiwi is not null) { kiwi.SetMode(Mode); kiwi.SetBandwidth(Bandwidth); kiwi.SetFrequency(hz); kiwi.SetWaterfallView(zoom,hz); }
         if (active && uber is { } client)
         {
             ShowSession(FormattableString.Invariant($"Requested {hz/1000:0.###} kHz · {Mode}; tune not confirmed."));
             client.Tune(hz,Mode,Bandwidth);
         }
-        if(previous != hz) audio?.Clear();
-        if (active && uber is null) ShowSession(FormattableString.Invariant($"Tuned to {hz/1000:0.###} kHz · {Mode}"));
+        if(active&&extra is { } other)
+        {
+            other.Tune(hz,Mode,Bandwidth);
+            ShowSession(FormattableString.Invariant($"Requested {hz/1000:0.###} kHz · {Mode}; tune not confirmed."));
+        }
+        if(previous!=hz)audio?.Clear();
+        if(active&&uber is null&&extra is null) ShowSession(FormattableString.Invariant($"Tuned to {hz/1000:0.###} kHz · {Mode}"));
         else if(!active) ShowSession(ReadyNotice);
         return true;
     }
@@ -288,20 +287,22 @@ sealed class RadioWindow : Window
     {
         try
         {
-            status.Text="Refreshing the public KiwiSDR directory…";
+            status.Text="Refreshing the public receiver directory…";
             var list=Discovery.ParseDirectory(await Discovery.Fetch(Discovery.DirectoryUrl));
-            var starterAddresses=entries.Select(x=>x.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if(!list.Any(x=>x.Protocol=="KiwiSDR" && !starterAddresses.Contains(x.Address)))
-                throw new IOException("The directory returned no additional KiwiSDRs; kept the current list.");
+            var starterAddresses=Catalog.Featured.Select(x=>x.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if(!list.Any(x=>!starterAddresses.Contains(x.Address)))
+                throw new IOException("The directory returned no additional receivers; kept the current list.");
             if (busy || active || closingRequested) { status.Text="Receiver list unchanged while connected."; return; }
             var selected=receivers.SelectedItem as ReceiverEntry;
             var oldAddress=address.Text;
             var oldProtocol=protocol.SelectedIndex;
-            var all=entries.Concat(list.Where(x=>x.Protocol=="KiwiSDR")).DistinctBy(x=>x.Address,StringComparer.OrdinalIgnoreCase).ToArray();
-            receivers.ItemsSource=all;
+            var all=entries.Concat(list.Where(x=>x.Protocol is "KiwiSDR" or "OpenWebRX" or "WebSDR")).DistinctBy(x=>x.Protocol+" "+x.Address,StringComparer.OrdinalIgnoreCase).ToArray();
+            entries.Clear();entries.AddRange(all);
+            receivers.ItemsSource=entries.ToArray();
+            RefreshLibraryReceivers();
             if(selected is not null) receivers.SelectedItem=selected;
             address.Text=oldAddress; protocol.SelectedIndex=oldProtocol;
-            status.Text=$"{all.Length} KiwiSDRs available to try.";
+            status.Text=$"{all.Length} receivers available to try.";
         }
         catch(Exception ex) { status.Text=$"Directory unavailable. Starter receivers still work. {ex.Message}"; }
     }
@@ -315,13 +316,17 @@ sealed class RadioWindow : Window
         message=string.Join(" ",message.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries));
         if(message.Length>240) message=message[..239].TrimEnd()+"…";
         notice=message;
-        if(status.Text!=message) status.Text=message;
+        var footerText=message;
+        if(message==ReadyNotice)
+            footerText=!ValidRoute(address.Text,ProtocolName,out _)?"Choose a receiver or enter an address.":
+                ProtocolName=="WebSDR"?"Ready · open receiver in browser.":message;
+        if(status.Text!=footerText)status.Text=footerText;
         RefreshTicker();
     }
     static bool ValidRoute(string? address,string protocolName,out Uri root)
     {
-        return Discovery.Validate(address?.Trim()??"",out root) && root.Query.Length==0 &&
-            root.Fragment.Length==0 && (protocolName=="UberSDR" || root.AbsolutePath=="/");
+        return ReceiverCapabilities.TryAddress(protocolName,address?.Trim()??"",out root)&&root.Query.Length==0&&root.Fragment.Length==0&&
+            (protocolName!="KiwiSDR"||root.AbsolutePath=="/");
     }
     string ProtocolName => protocol.SelectedItem as string ?? "KiwiSDR";
     void TargetChanged()
@@ -329,6 +334,7 @@ sealed class RadioWindow : Window
         if(!busy && !active && !loadingPreferences)
         {
             attemptedRoute=null;
+            connect.Content=ProtocolName=="WebSDR"?"Open browser":"Start receiver";
             ShowSession(ReadyNotice);
         }
         else RefreshTicker();
@@ -345,9 +351,13 @@ sealed class RadioWindow : Window
         var selected=receivers.SelectedItem is ReceiverEntry rx && rx.Protocol==protocolName &&
             ValidRoute(rx.Address,protocolName,out var listed) && valid && root==listed ? rx : null;
         string stage=active?"Active":pendingStart is not null?"Target":"Selected";
-        var entries=new[] { notice,
+        var entries=new[] { notice==ReadyNotice?status.Text:notice,
             selected is not null ? $"{stage}: {selected.Name}" : host.Length>0 ? $"{stage}: manual receiver" : "",
             selected?.Place, host.Length>0?protocolName:"", host };
+        if(active)display.SetNotice("Waiting for spectrum","Receiver connected · "+DialSummary());
+        else if(pendingStart is not null)display.SetNotice(pendingStart.IsCancellationRequested?"Cancelling connection…":"Connecting…",selected?.Name??(valid?host:"Selected receiver"));
+        else if(notice!=ReadyNotice)display.SetNotice(notice.Contains("busy",StringComparison.OrdinalIgnoreCase)?"Receiver busy":notice,"Choose another receiver in Library, or retry.");
+        else display.SetNotice(valid?"Ready · "+(selected?.Name??host):"Choose a receiver",valid?(protocolName=="WebSDR"?"Open the selected receiver in your browser.":"Start receiver to listen at "+DialSummary()+"."):"Pick a station in Library or enter a receiver address.");
         ticker.SetMessage(string.Join("   •   ",entries
             .Where(v=>!string.IsNullOrWhiteSpace(v))
             .Select(v=>string.Join(" ",v!.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries)))));
@@ -390,7 +400,13 @@ sealed class RadioWindow : Window
     {
         if(!ValidRoute(address.Text,ProtocolName,out var root))
         { ShowSession("Enter a valid receiver base address without a query or fragment. For KiwiSDR, use host and port only."); address.Focus(); return; }
-        if(!Tune()) return;
+        if(!Tune())return;
+        if(ProtocolName=="WebSDR"){
+            try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(root.AbsoluteUri){UseShellExecute=true});ShowSession("Opened WebSDR in the browser · tune there.");SavePreferences();}
+            catch(Exception ex) when(ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception){ShowSession("Could not open the receiver in your browser.");}
+            return;
+        }
+        decoderDesk.SourceChanged("Receiver starting · live decode was stopped.");
         using var attempt = new CancellationTokenSource();
         pendingStart = attempt;
         attemptedRoute=(root,ProtocolName);
@@ -408,6 +424,9 @@ sealed class RadioWindow : Window
                 if (id != session || !active) return;
                 audio?.Add(pcm);
                 display.Beat(pcm);
+                int rate=extra?.AudioSampleRate??uber?.AudioSampleRate??12000;
+                decoderDesk.Receive(pcm,rate);
+                if(rate==12000)WriteRecording(pcm);
             }
         }
         void ReceiverLost(string message) => Dispatcher.UIThread.Post(() =>
@@ -418,7 +437,36 @@ sealed class RadioWindow : Window
         });
         try
         {
-            if(protocol.SelectedIndex==1)
+            await decoderDesk.StopPlaybackAsync();
+            attempt.Token.ThrowIfCancellationRequested();
+            extra=ExtraDesktopReceivers.Create(ProtocolName);
+            if(extra is { } preview)
+            {
+                preview.Audio+=Pcm;
+                preview.Spectrum+=line=>{lock(sessionGate){if(id==session)display.Push(line);}};
+                preview.Level+=val=>{lock(sessionGate){if(id==session&&active)face.PushLevel(val);}};
+                preview.Status+=message=>Dispatcher.UIThread.Post(()=>{if(id==session&&!closingRequested)ShowSession(message);});
+                preview.Disconnected+=ReceiverLost;
+                preview.Profiles+=options=>Dispatcher.UIThread.Post(()=>{
+                    if(id!=session||closingRequested)return;
+                    profiles.IsVisible=false;
+                    profiles.ItemsSource=options.Select(x=>new ProfileOption(x.Id,x.Name)).ToArray();
+                    profiles.IsVisible=options.Length>0;
+                });
+                preview.Configuration+=(center,span,actual)=>Dispatcher.UIThread.Post(()=>{
+                    if(id!=session||closingRequested)return;
+                    if(double.IsFinite(center)&&double.IsFinite(span)&&span>0){profileCenter=center;profileSpan=span;}
+                    if(ReceiverCapabilities.Accepts(ProtocolName,actual/1000))
+                    {
+                        if(Math.Abs(actual-hz)>1)decoderDesk.SourceChanged("Receiver changed frequency · start a new live decode.");
+                        hz=actual;frequency.Text=Number(hz/1000);
+                        if(active)ShowSession("Receiver confirmed "+DialSummary()+".");
+                    }
+                    SetWaterfall(clear:true);
+                });
+                await preview.ConnectAsync(root.AbsoluteUri,hz,Mode,Bandwidth,attempt.Token);
+            }
+            else if(ProtocolName=="UberSDR")
             {
                 uber=new UberSdrClient();
                 uber.Audio+=Pcm; uber.Disconnected+=ReceiverLost;
@@ -439,11 +487,11 @@ sealed class RadioWindow : Window
             }
             attempt.Token.ThrowIfCancellationRequested();
             if(error is not null) throw new IOException(error);
-            if (!(kiwi?.IsConnected ?? uber?.IsConnected ?? false)) throw new IOException("Receiver disconnected during startup.");
+            if (!Connected) throw new IOException("Receiver disconnected during startup.");
 #if UNDERCROFT_LINUX
             var startingVolume = volume.Value / 100;
             var player = await Task.Run(() => createAudio(startingVolume), attempt.Token);
-            if (attempt.IsCancellationRequested || error is not null || !(kiwi?.IsConnected ?? uber?.IsConnected ?? false))
+            if (attempt.IsCancellationRequested || error is not null || !Connected)
             {
                 player.Dispose();
                 attempt.Token.ThrowIfCancellationRequested();
@@ -457,7 +505,7 @@ sealed class RadioWindow : Window
             lock (sessionGate) { audio=player; active=true; }
             kiwi?.SetWaterfallView(zoom,hz);
             kiwi?.RequestAudio();
-            face.State=2; display.Active=true; connect.Content="Stop receiver";
+            face.State=2; display.Active=true; connect.Content="Stop receiver";UpdateRecordButton();
             ShowSession("Receiving");
             SavePreferences();
         }
@@ -477,7 +525,7 @@ sealed class RadioWindow : Window
     }
     async Task StopWithStatusAsync(string message)
     {
-        busy=true; connect.IsEnabled=false;
+        busy=true; connect.IsEnabled=false;StopScan();
         try { await StopAsync(); ShowSession(message); }
         finally { busy=false; connect.IsEnabled=!closingRequested; if(!closingRequested) SetTargetEnabled(true); RefreshTicker(); }
     }
@@ -485,14 +533,20 @@ sealed class RadioWindow : Window
     {
         IAudioPlayer? oldAudio;
         lock (sessionGate) { session++; active=false; oldAudio=audio; audio=null; }
+        FinishRecording();decoderDesk.SourceChanged("Receiver stopped · kept current work.");
         face.State=0; face.PushLevel(-120); display.Reset();
-        connect.Content="Start receiver";
+        connect.Content=ProtocolName=="WebSDR"?"Open browser":"Start receiver";UpdateRecordButton();
         var oldKiwi=kiwi; kiwi=null;
         var oldUber=uber; uber=null;
+        var oldExtra=extra;extra=null;
+        profiles.IsVisible=false;profiles.ItemsSource=null;
+        profileCenter=profileSpan=null;SetWaterfall();
         oldAudio?.Dispose();
         try { if(oldKiwi is not null) await oldKiwi.DisposeAsync(); }
         catch(Exception ex) { status.Text=ex.Message; }
         try { if(oldUber is not null) await oldUber.DisposeAsync(); }
+        catch(Exception ex) { status.Text=ex.Message; }
+        try { if(oldExtra is not null) await oldExtra.DisposeAsync(); }
         catch(Exception ex) { status.Text=ex.Message; }
     }
     void LoadPreferences()
@@ -502,12 +556,13 @@ sealed class RadioWindow : Window
             if(!File.Exists(configPath)) return;
             var pref=JsonSerializer.Deserialize<Preferences>(File.ReadAllText(configPath));
             if(pref is null) return;
-            string protocolName=pref.Protocol=="UberSDR"?"UberSDR":"KiwiSDR";
+            string protocolName=pref.Protocol is "UberSDR" or "OpenWebRX" or "SDRconnect" or "WebSDR"?pref.Protocol:"KiwiSDR";
             bool valid=ValidRoute(pref.Address,protocolName,out var root);
             if(valid) savedRoute=(root.AbsoluteUri,protocolName);
-            receivers.SelectedItem=savedRoute.Protocol=="KiwiSDR" ? entries.FirstOrDefault(x=>
-                ValidRoute(x.Address,"KiwiSDR",out var entry) && entry.AbsoluteUri==savedRoute.Address) : null;
-            address.Text=savedRoute.Address; protocol.SelectedIndex=savedRoute.Protocol=="UberSDR"?1:0;
+            receivers.SelectedItem=entries.FirstOrDefault(x=>x.Protocol==savedRoute.Protocol&&
+                ValidRoute(x.Address,x.Protocol,out var entry)&&entry.AbsoluteUri==savedRoute.Address);
+            address.Text=savedRoute.Address;protocol.SelectedItem=savedRoute.Protocol;
+            connect.Content=ProtocolName=="WebSDR"?"Open browser":"Start receiver";
             frequency.Text=pref.Frequency; modes.SelectedItem=pref.Mode;
             if(modes.SelectedIndex<0) modes.SelectedIndex=0;
             volume.Value=Math.Clamp(pref.Volume,0,100);

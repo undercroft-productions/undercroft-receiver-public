@@ -35,7 +35,7 @@ static class MacUiSmoke
         var peer=ControlAutomationPeer.CreatePeerForElement(ticker);
         if(peer is null||!peer.IsControlElement()||!peer.IsContentElement()||string.IsNullOrWhiteSpace(peer.GetName()))
             throw new Exception("Receiver details absent from the automation tree.");
-        var presetList=nodes.OfType<ListBox>().Single();
+        var presetList=nodes.OfType<ListBox>().Single(c=>AutomationProperties.GetName(c)=="Station frequency presets; not a live schedule");
         var option=nodes.OfType<CheckBox>().Single(t=>Equals(t.Content,"Scroll details"));
         var dial=nodes.OfType<TextBox>().Single(t=>t.FontSize==29);
         var tune=nodes.OfType<Button>().Single(t=>Equals(t.Content,"Tune")&&AutomationProperties.GetName(t) is null);
@@ -58,11 +58,32 @@ static class MacUiSmoke
         if(opens!=0||!Equals(start.Content,"Start receiver")) throw new Exception("Invalid Start opened audio or began admission.");
         dial.Text="15770.125";
         tune.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-        window.Width=810;window.Height=560;Dispatcher.UIThread.RunJobs();
+        window.Width=window.MinWidth;window.Height=window.MinHeight;Dispatcher.UIThread.RunJobs();
+        using(var minimum=window.CaptureRenderedFrame()){}
         if(presetList.Bounds.Height<46) throw new Exception($"Preset list has less than one full row: {presetList.Bounds.Height}.");
         if(presetList.ItemsSource?.Cast<ListBoxItem>().FirstOrDefault() is not {} preset||string.IsNullOrWhiteSpace(AutomationProperties.GetName(preset)))
             throw new Exception("Preset rows do not carry station and dial accessibility names.");
         if(dial.Bounds.Width<165||dial.Text!="15770.125") throw new Exception("Long dial is clipped at minimum requested width.");
+        var library=nodes.OfType<Button>().Single(t=>Equals(t.Content,"Library"));
+        var cw=nodes.OfType<Button>().Single(t=>Equals(t.Content,"CW Desk"));
+        var images=nodes.OfType<Button>().Single(t=>Equals(t.Content,"Fax / SSTV"));
+        double dockedWidth=scope.Bounds.Width;
+        void DeskClick(Button button)
+        {
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            window.CompleteWorkbenchTransitionForTest();
+            Dispatcher.UIThread.RunJobs();
+            using var frame=window.CaptureRenderedFrame();
+        }
+        DeskClick(library);
+        if(scope.Bounds.Width<dockedWidth+200)throw new Exception("Closing Library did not widen the waterfall.");
+        DeskClick(cw);
+        if(Math.Abs(scope.Bounds.Width-dockedWidth)>5)throw new Exception("CW did not reopen the desk and restore scope width.");
+        DeskClick(images);
+        if(Math.Abs(scope.Bounds.Width-dockedWidth)>5)throw new Exception("Desk switch changed waterfall size.");
+        DeskClick(library);
+        if(presetList.Bounds.Height<46)throw new Exception("Library did not restore its preset page.");
+        Console.WriteLine("PASS: Full-width scope, CW and image panes, and restores Library.");
         face.State=2; face.PushLevel(-55);face.Advance();
         scope.Active=true; scope.Push(Enumerable.Range(0,1024).Select(i=>(byte)(i%256)).ToArray());scope.Advance();
         using var frame=window.CaptureRenderedFrame() ?? throw new Exception("Faceplate did not render.");

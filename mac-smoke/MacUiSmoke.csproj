@@ -14,6 +14,6 @@
     <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
     <Compile Include="../mac/*.cs" />
     <Compile Include="../linux/OpenAlPlayer.cs" Condition="'$(LinuxSmoke)' == 'true'" />
-    <Compile Include="../src/KiwiClient.cs;../src/Discovery.cs;../src/Catalog.cs;../src/PreviewReceiver.cs;../src/UberSdrClient.cs" />
+    <Compile Include="../src/KiwiClient.cs;../src/Discovery.cs;../src/Catalog.cs;../src/PreviewReceiver.cs;../src/UberSdrClient.cs;../src/CwDecoder.cs;../src/ImageDecoders.cs;../src/WavReplay.cs;../src/OpenWebRxClient.cs;../src/SdrConnectClient.cs;../src/AudioActivity.cs;../src/ReceiverRanking.cs;../src/Hfcc.cs;../src/LocalWeather.cs" />
   </ItemGroup>
 </Project>

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UndercroftReceiver</AssemblyName><Version>1.4.2</Version>
+    <AssemblyName>UndercroftReceiver</AssemblyName><Version>2.0.5-mac.beta.5</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NuGetAudit>true</NuGetAudit><DefineConstants>$(DefineConstants);UNDERCROFT_MAC</DefineConstants>
   </PropertyGroup>
@@ -13,6 +13,8 @@
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
     <Compile Include="../src/KiwiClient.cs" Link="Radio/KiwiClient.cs" />
+    <Compile Include="../src/CwDecoder.cs;../src/ImageDecoders.cs;../src/WavReplay.cs" LinkBase="Radio" />
+    <Compile Include="../src/OpenWebRxClient.cs;../src/SdrConnectClient.cs;../src/AudioActivity.cs;../src/ReceiverRanking.cs;../src/Hfcc.cs;../src/LocalWeather.cs" LinkBase="Radio" />
     <Compile Include="../src/Catalog.cs" Link="Radio/Catalog.cs" />
     <Compile Include="../src/Discovery.cs" Link="Radio/Discovery.cs" />
     <Compile Include="../src/PreviewReceiver.cs" Link="Radio/PreviewReceiver.cs" />

@@ -14,6 +14,13 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
     private static readonly TimeSpan StartupLimit = TimeSpan.FromSeconds(12);
     private readonly ClientWebSocket socket = new();
     private readonly CancellationTokenSource stop = new();
+    private readonly CancellationTokenSource audioDeadline;
+    private readonly TimeSpan audioIdleLimit;
+    public SdrConnectClient(TimeSpan? audioIdleLimit = null)
+    {
+        this.audioIdleLimit = audioIdleLimit ?? TimeSpan.FromSeconds(18);
+        audioDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+    }
     private readonly TaskCompletionSource firstAudio = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Channel<Settings> tuning = Channel.CreateBounded<Settings>(
         new BoundedChannelOptions(1) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest });
@@ -23,7 +30,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
     private Settings current;
     private double center, sampleRate, frequency, viewCenter, viewSpan, requestedCenter;
     private bool gotSpectrum;
-    private int disposing, streamReady;
+    private int disposing, streamReady, failureReported;
     public bool IsConnected => socket.State == WebSocketState.Open && !stop.IsCancellationRequested;
     public int AudioSampleRate => SdrConnectAudio.OutputSampleRate;
     public double Center { get { lock(sync) return center; } }
@@ -58,12 +65,15 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
         }
     }
 
-    public async Task ConnectAsync(string address, double hz, string mode, int bandwidth)
+    Task IPreviewReceiverClient.ConnectAsync(string address, double hz, string mode, int bandwidth) =>
+        ConnectAsync(address, hz, mode, bandwidth, CancellationToken.None);
+
+    public async Task ConnectAsync(string address, double hz, string mode, int bandwidth, CancellationToken cancellationToken = default)
     {
         current = Validate(hz, mode, bandwidth);
         frequency = current.Hertz;
         var endpoint = Endpoint(address);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, cancellationToken);
         timeout.CancelAfter(StartupLimit);
         try
         {
@@ -89,7 +99,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
             await firstAudio.Task.ConfigureAwait(false);
             throw;
         }
-        catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+        catch (OperationCanceledException) when (!stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             Stop();
             throw new TimeoutException("No audio from SDRconnect. Enable its WebSocket API, select the RSP1B, and check it can play in SDRconnect.");
@@ -182,7 +192,8 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
             using var message = new MemoryStream();
             while (!stop.IsCancellationRequested)
             {
-                var part = await socket.ReceiveAsync(bytes.AsMemory(), stop.Token).ConfigureAwait(false);
+                audioDeadline.Token.ThrowIfCancellationRequested();
+                var part = await socket.ReceiveAsync(bytes.AsMemory(), audioDeadline.Token).ConfigureAwait(false);
                 if (part.MessageType == WebSocketMessageType.Close) throw new IOException("The server closed the connection.");
                 if (message.Length + part.Count > MaximumMessageBytes) throw new IOException("SDRconnect sent an oversized message.");
                 message.Write(bytes, 0, part.Count);
@@ -195,7 +206,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
         }
         catch (Exception ex) when (ex is IOException or JsonException or WebSocketException or OperationCanceledException or NotSupportedException or ObjectDisposedException)
         {
-            if (!stop.IsCancellationRequested) Fail(ex.Message);
+            if (!stop.IsCancellationRequested) Fail(ex is OperationCanceledException ? "Audio stalled. Try reconnecting or checking SDRconnect." : ex.Message);
         }
         finally { ArrayPool<byte>.Shared.Return(bytes); }
     }
@@ -247,6 +258,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
             if (payload.Length % 4 != 0) throw new IOException("Invalid SDRconnect audio packet.");
             var pcm = audioFormat.Push(payload);
             if (pcm.Length == 0) return;
+            audioDeadline.CancelAfter(audioIdleLimit);
             Audio?.Invoke(pcm);
             firstAudio.TrySetResult();
         }
@@ -278,6 +290,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
 
     private void Fail(string reason)
     {
+        if (Interlocked.Exchange(ref failureReported, 1) != 0) return;
         firstAudio.TrySetException(new IOException("SDRconnect: " + reason));
         Stop();
         if (Volatile.Read(ref streamReady) != 0) Disconnected?.Invoke("SDRconnect: " + reason);
@@ -299,7 +312,7 @@ internal sealed class SdrConnectClient : IPreviewReceiverClient
             if (receiving is not null) await receiving.ConfigureAwait(false);
             if (sending is not null) await sending.ConfigureAwait(false);
         }
-        finally { socket.Dispose(); stop.Dispose(); }
+        finally { socket.Dispose(); audioDeadline.Dispose(); stop.Dispose(); }
     }
 }
 
