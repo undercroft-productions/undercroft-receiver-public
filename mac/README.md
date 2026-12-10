@@ -4,7 +4,7 @@ This is an Apple Silicon listening build for macOS Golden Gate 27, not a replace
 
 ## Download and install
 
-1. [Download the Apple Silicon beta ZIP](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.1-mac.beta.3) from the release assets.
+1. Use the Apple Silicon Beta 4 ZIP supplied for testing.
 2. Extract the ZIP. Open **Undercroft Receiver.app** from the extracted folder, or move it to **Applications**. No .NET installation is needed. Intel Macs aren't supported.
 3. This beta is not Developer ID signed or notarized. If macOS blocks it, verify the ZIP against the attached SHA-256 asset first. For a file you expected and verified, see Apple's [per-app opening instructions](https://support.apple.com/en-us/102445). Don't disable Gatekeeper.
 

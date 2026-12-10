@@ -1,4 +1,4 @@
-UNDERCROFT RECEIVER — MAC BETA 3
+UNDERCROFT RECEIVER — MAC BETA 4
 Apple Silicon only • macOS Golden Gate 27
 
 1. Extract the entire ZIP with Archive Utility, then move Undercroft Receiver.app

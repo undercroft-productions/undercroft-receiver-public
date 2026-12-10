@@ -1,4 +1,4 @@
-# Undercroft Receiver · Linux Beta 2
+# Undercroft Receiver · Linux Beta 3
 
 This is the Linux beta of the cross-platform listening console, **not** the full Windows feature set. It remembers your receiver and tuning, has a preset library and direct tuning, plays KiwiSDR and UberSDR audio, and shows a KiwiSDR waterfall or an audio activity display where no waterfall is available. Weatherfax/SSTV, Windows-only receiver protocols, and importing Windows settings are not included. It does not control local USB radio hardware.
 
@@ -8,9 +8,9 @@ Use the package for your **x86-64** desktop. No separate .NET install is needed.
 
 | Family | Package | Command from your download directory |
 | --- | --- | --- |
-| Debian / Ubuntu | `undercroft-receiver-1.4.1-beta2-amd64.deb` | `sudo apt install ./undercroft-receiver-1.4.1-beta2-amd64.deb` |
-| Fedora / RHEL-compatible | `undercroft-receiver-1.4.1-0.1.beta2.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-1.4.1-0.1.beta2.x86_64.rpm` |
-| Arch / CachyOS | `undercroft-receiver-1.4.1.beta2-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-1.4.1.beta2-1-x86_64.pkg.tar.zst` |
+| Debian / Ubuntu | `undercroft-receiver-1.4.2-beta3-amd64.deb` | `sudo apt install ./undercroft-receiver-1.4.2-beta3-amd64.deb` |
+| Fedora / RHEL-compatible | `undercroft-receiver-1.4.2-0.1.beta3.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-1.4.2-0.1.beta3.x86_64.rpm` |
+| Arch / CachyOS | `undercroft-receiver-1.4.2.beta3-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-1.4.2.beta3-1-x86_64.pkg.tar.zst` |
 
 Use a current distribution release. The Debian package targets Debian 13 / Ubuntu 24.04 family dependencies. The RPM is intended for Fedora and Enterprise Linux 9 or newer; Enterprise Linux may need an additional repository for OpenAL Soft. The beta packages are local, unsigned packages, not signed distribution repository packages. Verify the downloaded asset against the supplied SHA-256 checksum before installing. If policy requires signed packages, do not disable that policy to install this beta.
 

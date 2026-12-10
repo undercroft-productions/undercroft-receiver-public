@@ -16,7 +16,7 @@ app=undercroft-receiver
 stage="$temp/stage"
 appdir="$stage/usr/lib/$app"
 licensedir="$stage/usr/share/licenses/$app"
-version=1.4.1
+version=1.4.2
 dotnet=${DOTNET:-dotnet}
 runtime=10.0.16
 "$dotnet" publish linux/Undercroft.Linux.csproj -c Release -r linux-x64 --self-contained \
@@ -43,7 +43,7 @@ cp "$licensedir/LICENSE" "$stage/usr/share/doc/$app/copyright"
 mkdir "$stage/DEBIAN"
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: $app
-Version: $version~beta2-1
+Version: $version~beta3-1
 Section: hamradio
 Priority: optional
 Architecture: amd64
@@ -57,14 +57,14 @@ Description: Desktop listening console for KiwiSDR and UberSDR
  controls styled after vintage hi-fi equipment. This is an x86-64 beta
  for X11 or XWayland; no separate .NET installation is required.
 CONTROL
-deb="$dest/${app}-${version}-beta2-amd64.deb"
+deb="$dest/${app}-${version}-beta3-amd64.deb"
 dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$deb"
 rm -rf "$stage/DEBIAN"
 
 # Fedora / Enterprise Linux (OpenAL Soft may require an additional repository).
 rpmwork="$temp/rpm"
 rpmbuild -bb --target x86_64 --define "_topdir $rpmwork" --define "_dbpath $rpmwork/db" --define "stagedir $stage" "packaging/linux/$app.spec"
-rpm="$dest/$app-$version-0.1.beta2.x86_64.rpm"
+rpm="$dest/$app-$version-0.1.beta3.x86_64.rpm"
 cp "$rpmwork/RPMS/x86_64/$(basename "$rpm")" "$rpm"
 
 # Arch and derivatives. Pacman uses .PKGINFO plus the staged files.
@@ -72,7 +72,7 @@ size=$(du -sb "$stage/usr" | cut -f1)
 cat > "$stage/.PKGINFO" <<PKGINFO
 pkgname = $app
 pkgbase = $app
-pkgver = $version.beta2-1
+pkgver = $version.beta3-1
 pkgdesc = Desktop listening console for KiwiSDR and UberSDR
 url = https://github.com/undercroft-productions/undercroft-receiver-public
 builddate = $SOURCE_DATE_EPOCH
@@ -101,7 +101,7 @@ depend = libxrender
 depend = ca-certificates
 optdepend = ttf-dejavu: additional desktop fonts
 PKGINFO
-arch="$dest/$app-$version.beta2-1-x86_64.pkg.tar.zst"
+arch="$dest/$app-$version.beta3-1-x86_64.pkg.tar.zst"
 if command -v bsdtar >/dev/null; then
     # Prefer pacman's normal mtree convention when libarchive tools are installed.
     (cd "$stage" && LC_ALL=C bsdtar -cnf - --format=mtree --options='!all,use-set,type,uid,gid,mode,time,size,sha256' --uid 0 --gid 0 .PKGINFO usr | gzip -n > .MTREE )

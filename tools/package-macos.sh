@@ -29,7 +29,7 @@ if [[ "$(uname -s)" = Darwin ]]; then
     codesign --force --deep --sign - "$app"
     codesign --verify --deep --strict "$app"
 fi
-archive=Undercroft-Receiver-Mac-Beta-3-arm64.zip
+archive=Undercroft-Receiver-Mac-Beta-4-arm64.zip
 rm -f "$dest/$archive"
 (cd "$stage" && zip -q -r "$dest/$archive" "Undercroft Receiver.app" READ-ME-FIRST.txt)
 (cd "$dest" && shasum -a 256 "$archive" > "$archive.sha256")

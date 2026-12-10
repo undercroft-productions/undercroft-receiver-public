@@ -20,7 +20,7 @@ sealed class RadioWindow : Window
     readonly ComboBox modes = new() { ItemsSource = new[] { "AM", "USB", "LSB", "CW", "NFM" }, SelectedIndex = 0 };
     readonly TextBox address = new() { Watermark = "Receiver URL or host:port" };
 #if UNDERCROFT_LINUX
-    internal const string PlatformTitle = "Linux Beta 2", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
+    internal const string PlatformTitle = "Linux Beta 3", DialFont = "monospace", BodyFont = "sans-serif", TitleFont = "serif";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Control;
     static string ConfigurationPath()
     {
@@ -31,7 +31,7 @@ sealed class RadioWindow : Window
     }
     static IAudioPlayer DefaultAudio(double value) => new OpenAlPlayer(value);
 #else
-    internal const string PlatformTitle = "Mac Beta 3", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
+    internal const string PlatformTitle = "Mac Beta 4", DialFont = "Menlo", BodyFont = "Avenir Next", TitleFont = "Georgia";
     const KeyModifiers QuickTuneModifier = KeyModifiers.Meta;
     static string ConfigurationPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         "Library", "Application Support", "Undercroft Receiver", "mac-pilot.json");
