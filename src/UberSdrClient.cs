@@ -15,14 +15,18 @@ sealed class UberSdrClient : IPreviewReceiverClient {
  readonly Channel<Tuning> tunes=Channel.CreateBounded<Tuning>(new BoundedChannelOptions(1){FullMode=BoundedChannelFullMode.DropOldest,SingleReader=true,SingleWriter=false});
  readonly TaskCompletionSource ready=new(TaskCreationOptions.RunContinuationsAsynchronously);
  readonly bool probe;
+ readonly TimeSpan playbackTimeout;
  readonly byte[] pcm=new byte[128*1024];
  readonly UberSdrPcm converter=new();
  Task? receiving,sending;
- int disposed,currentWidth=5000;
+ int disposed,terminal,currentWidth=5000;
  // v2 is supported by older receivers; convert reported per-Hz noise to filter power.
  const int ProtocolVersion=2;
  public UberSdrClient():this(false){}
- internal UberSdrClient(bool probe){this.probe=probe;}
+ internal UberSdrClient(bool probe,TimeSpan? playbackTimeout=null){
+  this.probe=probe;this.playbackTimeout=playbackTimeout??TimeSpan.FromSeconds(18);
+  if(this.playbackTimeout<=TimeSpan.Zero)throw new ArgumentOutOfRangeException(nameof(playbackTimeout));
+ }
  public bool IsConnected=>!stop.IsCancellationRequested&&socket.State==WebSocketState.Open&&ready.Task.IsCompletedSuccessfully;
  public int AudioSampleRate=>UberSdrPcm.OutputRate;
  public event Action<byte[]>? Audio;
@@ -115,9 +119,13 @@ sealed class UberSdrClient : IPreviewReceiverClient {
   try{
    using var zstd=new Decompressor();
    byte[] frame=new byte[128*1024];
+   long lastAudio=Environment.TickCount64;
    while(!stop.IsCancellationRequested){
+    // Status chatter must not extend playback or an in-flight fragment's PCM deadline.
+    TimeSpan remaining=probe?TimeSpan.FromSeconds(7):playbackTimeout-TimeSpan.FromMilliseconds(Environment.TickCount64-lastAudio);
+    if(remaining<=TimeSpan.Zero)throw new IOException("Timed out waiting for audio.");
     using var idle=CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-    idle.CancelAfter(TimeSpan.FromSeconds(probe?7:18));
+    idle.CancelAfter(remaining);
     var token=idle.Token;
     int length=0;
     ValueWebSocketReceiveResult part;
@@ -139,22 +147,23 @@ sealed class UberSdrClient : IPreviewReceiverClient {
      continue;
     }
     int count=zstd.Unwrap(frame.AsSpan(0,length),pcm);
-    Decode(pcm.AsSpan(0,count));
+    if(Decode(pcm.AsSpan(0,count)))lastAudio=Environment.TickCount64;
    }
   }catch(Exception ex){Fail(ex);}
  }
- void Decode(ReadOnlySpan<byte> bytes){
-  if(!converter.TryDecode(bytes,probe,out var data,out var power,out var noise,out int version))return;
-  ready.TrySetResult();
+ bool Decode(ReadOnlySpan<byte> bytes){
+  if(!converter.TryDecode(bytes,probe,out var data,out var power,out var noise,out int version))return false;
+  if(probe||data.Length>0)ready.TrySetResult();
   if(!probe && data.Length>0)Audio?.Invoke(data);
   if(double.IsFinite(power)&&double.IsFinite(noise)&&power>-998&&noise>-998){
    int width=Volatile.Read(ref currentWidth);
    var snr=power-noise-(version==2?10*Math.Log10(Math.Max(1,width)):0);
    if(double.IsFinite(snr)&&snr is >=-80 and <=100)Snr?.Invoke(snr);
   }
+  return probe||data.Length>0; // Zero-valued samples are still valid audio.
  }
  void Fail(Exception ex){
-  if(stop.IsCancellationRequested)return;
+  if(stop.IsCancellationRequested||Interlocked.Exchange(ref terminal,1)!=0)return;
   var error=ex is OperationCanceledException?"Timed out waiting for audio.":SafeText(ex.Message,"Receiver connection ended.");
   bool wasConnected=ready.Task.IsCompletedSuccessfully;
   ready.TrySetException(new IOException(error,ex));
