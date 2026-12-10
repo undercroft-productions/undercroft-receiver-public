@@ -36,7 +36,7 @@ var observed=new ConcurrentQueue<string>();
 string faultMode="";
 app.UseWebSockets();
 app.MapGet("/fixture-commands",()=>Results.Text(string.Join("\n",observed)));
-app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next is "busy" or "slow-waterfall"?next:"");return Results.NoContent();});
+app.MapPost("/fixture-fault/{next}",(string next)=>{Volatile.Write(ref faultMode,next is "busy" or "slow-waterfall" or "waterfall"?next:"");return Results.NoContent();});
 app.MapGet("/status",()=>Results.Text("name=Loopback test receiver\nusers=1\nusers_max=4\n"));
 app.Map("/ws/kiwi/{id}/{**channel}",async context=>{
  using var ws=await context.WebSockets.AcceptWebSocketAsync();
@@ -74,6 +74,26 @@ app.Map("/ws/kiwi/{id}/{**channel}",async context=>{
    if(m.MessageType==WebSocketMessageType.Close){stop.Cancel();await send;await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test complete",CancellationToken.None);break;}
    observed.Enqueue(Encoding.UTF8.GetString(buffer,0,m.Count));}
  }catch(WebSocketException){}finally{stop.Cancel();await send;}
+});
+// Local fixture for the beta UI's ordinary receiver and retune states.
+app.MapPost("/beta-uber/connection",()=> Results.Json(new { allowed=true }));
+app.Map("/beta-uber/ws",async context=>{
+ using var ws=await context.WebSockets.AcceptWebSocketAsync();
+ using var encoder=new ZstdSharp.Compressor();
+ var raw=new byte[37+480];
+ "CP"u8.CopyTo(raw);raw[2]=2;raw[3]=2;
+ System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(20),12000);raw[24]=1;
+ var packet=encoder.Wrap(raw).ToArray();
+ await ws.SendAsync(packet.AsMemory(),WebSocketMessageType.Binary,true,context.RequestAborted);
+ var buffer=new byte[1024];
+ try {
+  var msg=await ws.ReceiveAsync(buffer.AsMemory(),context.RequestAborted);
+  if(msg.MessageType!=WebSocketMessageType.Text)return;
+  await ws.SendAsync("""{"type":"error","error":"Requested frequency is outside the active range."}"""u8.ToArray().AsMemory(),
+   WebSocketMessageType.Text,true,context.RequestAborted);
+  if((await ws.ReceiveAsync(buffer.AsMemory(),context.RequestAborted)).MessageType==WebSocketMessageType.Close)
+   await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"done",context.RequestAborted);
+ }catch(WebSocketException){}catch(OperationCanceledException){}
 });
 app.Map("/open/ws",async context=>{
  using var socket=await context.WebSockets.AcceptWebSocketAsync();

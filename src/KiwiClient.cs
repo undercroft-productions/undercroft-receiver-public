@@ -162,7 +162,7 @@ public sealed class KiwiClient : IAsyncDisposable
     {
         waterfallZoom = Math.Clamp(zoom, 0, 14);
         waterfallCenterHz = Math.Clamp(centerFrequency, 0, 30_000_000);
-        SendText(waterfallSocket, waterfallSendLock, $"SET zoom={waterfallZoom} cf={waterfallCenterHz / 1_000:0.000}");
+        SendText(waterfallSocket, waterfallSendLock, FormattableString.Invariant($"SET zoom={waterfallZoom} cf={waterfallCenterHz / 1_000:0.000}"));
     }
     public void SetWaterfallRange(int minimumDb, int maximumDb)
     {
@@ -253,7 +253,7 @@ public sealed class KiwiClient : IAsyncDisposable
         waterfallZoom = zoom;
         waterfallCenterHz = center;
         await SendAsync(waterfallSocket!, waterfallSendLock, "SET send_dB=1");
-        await SendAsync(waterfallSocket!, waterfallSendLock, $"SET zoom={waterfallZoom} cf={waterfallCenterHz / 1_000:0.000}");
+        await SendAsync(waterfallSocket!, waterfallSendLock, FormattableString.Invariant($"SET zoom={waterfallZoom} cf={waterfallCenterHz / 1_000:0.000}"));
         await SendAsync(waterfallSocket!, waterfallSendLock, $"SET maxdb={waterfallMaximumDb} mindb={waterfallMinimumDb}");
         await SendAsync(waterfallSocket!, waterfallSendLock, "SET wf_comp=0");
         await SendAsync(waterfallSocket!, waterfallSendLock, "SET interp=13");
@@ -514,7 +514,7 @@ public sealed class KiwiClient : IAsyncDisposable
 
     private static byte[] ToLittleEndianPcm(byte[] source, int offset, int length, bool littleEndian)
     {
-        var pcm = source[offset..(offset + length)].ToArray();
+        var pcm = source.AsSpan(offset, length).ToArray();
         if (!littleEndian) for (var i = 0; i + 1 < pcm.Length; i += 2) (pcm[i], pcm[i + 1]) = (pcm[i + 1], pcm[i]);
         return pcm;
     }

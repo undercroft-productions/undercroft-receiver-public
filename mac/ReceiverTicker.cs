@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -24,6 +25,24 @@ sealed class ReceiverTicker : Control
         AutomationProperties.SetName(this,"Receiver details");
         ToolTip.SetShowDelay(this,750);
     }
+    internal event Action? DetailsRequested;
+    protected override AutomationPeer OnCreateAutomationPeer()=>new TickerPeer(this);
+    sealed class TickerPeer(ReceiverTicker owner):ControlAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore()=>AutomationControlType.Text;
+        protected override string GetClassNameCore()=>nameof(ReceiverTicker);
+        protected override bool IsControlElementCore()=>true;
+        protected override bool IsContentElementCore()=>true;
+    }
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if(e.Key is Key.Enter or Key.Space)
+        {
+            e.Handled=true;
+            DetailsRequested?.Invoke();
+        }
+    }
     internal string Message => message;
     internal double Offset => offset;
     internal bool Overflows => (natural?.WidthIncludingTrailingWhitespace ?? 0) > Bounds.Width-10;
@@ -40,7 +59,7 @@ sealed class ReceiverTicker : Control
         natural=clipped=null;
         Restart(Environment.TickCount64);
         ToolTip.SetTip(this,message);
-        AutomationProperties.SetHelpText(this,message);
+        AutomationProperties.SetHelpText(this,message+" Press Enter for complete details.");
         InvalidateVisual();
     }
     void Restart(long now) { offset=0; startAt=now+1450; lastFrame=now; }

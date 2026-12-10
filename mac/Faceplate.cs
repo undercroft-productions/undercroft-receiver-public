@@ -169,21 +169,30 @@ sealed class TuningDisplay : Control
         c.DrawRectangle(Canvas,Line,new Rect(0.5,0.5,w-1,h-1),10,10);
         if(audioOnly||!Active)
         {
-            double cx=w/2,cy=h/2-16;
-            if(Active)
+            double cx=w/2;
+            var title=Glass.Label(Active?"LIVE AUDIO":"RECEIVER STANDBY",15,Blue,bold:true);
+            var detail=Glass.Label(Active?(lossReason??"This receiver does not supply a waterfall."):"Select a receiver and press Start receiver.",12,Dim);
+            foreach(var line in new[]{title,detail})
+            {
+                line.MaxTextWidth=Math.Max(1,w-20);
+                line.Trimming=TextTrimming.CharacterEllipsis;
+                line.MaxLineCount=1;
+            }
+            double textHeight=title.Height+6+detail.Height;
+            double antennaHeight=Active && h>=textHeight+80 ? 71:0;
+            double top=Math.Max(3,(h-textHeight-antennaHeight)/2);
+            using var clip=c.PushClip(new Rect(1,1,Math.Max(1,w-2),Math.Max(1,h-2)));
+            if(antennaHeight>0)
             {
                 using var pulse = c.PushOpacity(pulsing?1:0.36);
-                for(int i=1;i<=3;i++) c.DrawEllipse(null,Trace,new Point(cx,cy-13),10*i,10*i);
-                c.DrawLine(Trace,new Point(cx,cy-13),new Point(cx,cy+31));
-                c.DrawLine(Trace,new Point(cx-13,cy+31),new Point(cx+13,cy+31));
+                double cy=top+31;
+                for(int i=1;i<=3;i++) c.DrawEllipse(null,Trace,new Point(cx,cy),10*i,10*i);
+                c.DrawLine(Trace,new Point(cx,cy),new Point(cx,cy+38));
+                c.DrawLine(Trace,new Point(cx-13,cy+38),new Point(cx+13,cy+38));
             }
-            string message=Active?"LIVE AUDIO":"RECEIVER STANDBY";
-            Glass.Text(c,message,cx-(Active?48:86),cy+46,15,Blue,bold:true);
-            var detail=Glass.Label(Active?(lossReason??"This receiver does not supply a waterfall."):"Select a receiver and press Start receiver.",12,Dim);
-            detail.MaxTextWidth=Math.Max(1,w-20);
-            detail.Trimming=TextTrimming.CharacterEllipsis;
-            detail.MaxLineCount=1;
-            c.DrawText(detail,new Point(Math.Max(10,cx-detail.Width/2),cy+72));
+            double textTop=top+antennaHeight;
+            c.DrawText(title,new Point(Math.Max(10,cx-title.Width/2),textTop));
+            c.DrawText(detail,new Point(Math.Max(10,cx-detail.Width/2),textTop+title.Height+6));
             return;
         }
         double row=Math.Min(126,h*0.38);

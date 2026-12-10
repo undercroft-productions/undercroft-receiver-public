@@ -12,8 +12,10 @@ sealed class OpenAlPlayer : IAudioPlayer
     readonly Thread worker;
     int head, length, failure;
     bool closed, flush;
+    string? failureReason;
     float volume;
     public int FailureCode => Volatile.Read(ref failure);
+    public string? FailureReason => Volatile.Read(ref failureReason);
 
     public OpenAlPlayer(double initialVolume)
     {
@@ -139,11 +141,13 @@ sealed class OpenAlPlayer : IAudioPlayer
         }
         catch (AudioException ex)
         {
+            Volatile.Write(ref failureReason, ex.Message);
             Volatile.Write(ref failure, ex.Code);
             ready.TrySetException(ex);
         }
         catch (Exception ex)
         {
+            Volatile.Write(ref failureReason, ex is IOException ? ex.Message : "Could not use the default audio output.");
             Volatile.Write(ref failure, -1);
             ready.TrySetException(ex);
         }
