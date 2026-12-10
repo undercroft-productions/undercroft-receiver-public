@@ -35,3 +35,5 @@ With the .NET 10 SDK installed, run `dotnet run --project linux/Undercroft.Linux
 `tools/package-linux.sh` from the checkout to produce the three self-contained packages and checksums in `out/linux`.
 Packaging additionally requires `dpkg-deb`, `rpmbuild`, ImageMagick `convert`, GNU utilities and `zstd`;
 `bsdtar` can generate the optional pacman package manifest.
+
+[Report a bug](https://github.com/undercroft-productions/undercroft-receiver-public/issues/new) with the version, operating system, exact error, and steps. Please omit credentials and private receiver addresses.

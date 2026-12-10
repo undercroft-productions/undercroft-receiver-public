@@ -4,7 +4,7 @@ This is an Apple Silicon listening build for macOS Golden Gate 27, not a replace
 
 ## Download and install
 
-1. Use the Apple Silicon Beta 4 ZIP supplied for testing.
+1. [Download the Apple Silicon Beta 4 ZIP](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v1.4.2-mac.beta.4) from the release assets.
 2. Extract the ZIP. Open **Undercroft Receiver.app** from the extracted folder, or move it to **Applications**. No .NET installation is needed. Intel Macs aren't supported.
 3. This beta is not Developer ID signed or notarized. If macOS blocks it, verify the ZIP against the attached SHA-256 asset first. For a file you expected and verified, see Apple's [per-app opening instructions](https://support.apple.com/en-us/102445). Don't disable Gatekeeper.
 
@@ -25,3 +25,5 @@ Report bugs in [GitHub Issues](https://github.com/undercroft-productions/undercr
 ## Build from source
 
 Run `./tools/package-macos.sh` with the .NET 10 SDK, Bash, zip, and shasum. A Mac rebuild uses macOS ad-hoc signing, not Developer ID. The Linux smoke tests are `dotnet run --project mac-smoke/MacUiSmoke.csproj -c Release` and `dotnet run --project tests/ReceiverSmoke.csproj -c Release`.
+
+[Report a bug](https://github.com/undercroft-productions/undercroft-receiver-public/issues/new) with the version, operating system, exact error, and steps. Please omit credentials and private receiver addresses.
