@@ -88,6 +88,55 @@ static class UberSdrChecks {
   }finally{
    await app.StopAsync();
   }
+  await PlaybackFreshnessAsync();
+ }
+ static async Task PlaybackFreshnessAsync(){
+  var builder=WebApplication.CreateBuilder();
+  builder.Logging.ClearProviders();
+  builder.WebHost.UseUrls("http://127.0.0.1:0");
+  await using var app=builder.Build();
+  app.UseWebSockets();
+  app.MapPost("/connection",()=>new {allowed=true});
+  int connection=0;
+  app.Map("/ws",async (HttpContext c)=>{
+   using var socket=await c.WebSockets.AcceptWebSocketAsync();
+   using var encoder=new Compressor();
+   var payload=Packet();
+   int current=Interlocked.Increment(ref connection);
+   if(current>1)payload.AsSpan(37).Clear();
+   byte[] audio=encoder.Wrap(payload).ToArray();
+   byte[] status=Encoding.UTF8.GetBytes("""{"type":"status","message":"Receiver ready"}""");
+   try{
+    await socket.SendAsync(audio.AsMemory(),WebSocketMessageType.Binary,true,c.RequestAborted);
+    while(!c.RequestAborted.IsCancellationRequested){
+     await Task.Delay(60,c.RequestAborted);
+     if(current>1)await socket.SendAsync(audio.AsMemory(),WebSocketMessageType.Binary,true,c.RequestAborted);
+     await socket.SendAsync(status.AsMemory(),WebSocketMessageType.Text,true,c.RequestAborted);
+    }
+   }catch(Exception ex) when(ex is OperationCanceledException or WebSocketException or IOException){}
+  });
+  await app.StartAsync();
+  try{
+   async Task Open(UberSdrClient radio)=>await radio.ConnectAsync(app.Urls.Single(),9_395_000,"AM",5000);
+   var timeout=TimeSpan.FromMilliseconds(900);
+   await using(var radio=new UberSdrClient(false,timeout)){
+    var stopped=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+    int stops=0;
+    radio.Disconnected+=reason=>{Interlocked.Increment(ref stops);stopped.TrySetResult(reason);};
+    await Open(radio);
+    Require((await stopped.Task.WaitAsync(TimeSpan.FromSeconds(4))).Contains("waiting for audio",StringComparison.OrdinalIgnoreCase),"status-only tail expires with audio reason");
+    await Task.Delay(100);
+    Require(!radio.IsConnected&&Volatile.Read(ref stops)==1,"one disconnect after audio stalls");
+   }
+   await using(var radio=new UberSdrClient(false,timeout)){
+    int samples=0,nonzero=0;
+    radio.Audio+=pcm=>{Interlocked.Add(ref samples,pcm.Length);if(Array.Exists(pcm,x=>x!=0))Interlocked.Increment(ref nonzero);};
+    await Open(radio);
+    await Task.Delay(1400);
+    Require(radio.IsConnected&&Volatile.Read(ref samples)>2&&Volatile.Read(ref nonzero)==0,"reconnect and silent PCM stay connected");
+   }
+  }finally{await app.StopAsync();}
+  Console.WriteLine("PASS: UberSDR expires status-only playback once and reconnects with valid silent PCM.");
  }
  static byte[] Packet(){
   byte[] p=new byte[37+8];
