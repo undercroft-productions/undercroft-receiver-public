@@ -1,41 +1,27 @@
-# Undercroft Receiver · Linux · 2.0.5 Beta 4
+# Undercroft Receiver 2.0.7 for Linux
 
-This is the Linux beta of the same shared desktop listening console as the Mac build. It remembers your receiver and tuning. See the release notes for supported receiver types and platform differences. It is receive-only and does not control a local USB radio.
+Stable, receive-only shortwave listening for x86-64 Linux desktops. No radio hardware or separate .NET install required. The app uses X11, or XWayland on Wayland desktops, and OpenAL Soft for audio.
 
-## Install
-
-Use the package for your **x86-64** desktop. No separate .NET install is needed. Use X11 or a normal Wayland desktop with XWayland available. OpenAL Soft uses your desktop's default sound output.
-
-| Family | Package | Command from your download directory |
+| Family | Asset | Command from your download directory |
 | --- | --- | --- |
-| Debian / Ubuntu | `undercroft-receiver-2.0.5-beta4-amd64.deb` | `sudo apt install ./undercroft-receiver-2.0.5-beta4-amd64.deb` |
-| Fedora / RHEL-compatible | `undercroft-receiver-2.0.5-0.1.beta4.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-2.0.5-0.1.beta4.x86_64.rpm` |
-| Arch / CachyOS | `undercroft-receiver-2.0.5.beta4-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-2.0.5.beta4-1-x86_64.pkg.tar.zst` |
+| Debian / Ubuntu | `undercroft-receiver-2.0.7-amd64.deb` | `sudo apt install ./undercroft-receiver-2.0.7-amd64.deb` |
+| Fedora / RHEL-compatible | `undercroft-receiver-2.0.7-1.x86_64.rpm` | `sudo dnf install ./undercroft-receiver-2.0.7-1.x86_64.rpm` |
+| Arch / CachyOS | `undercroft-receiver-2.0.7-1-x86_64.pkg.tar.zst` | `sudo pacman -U ./undercroft-receiver-2.0.7-1-x86_64.pkg.tar.zst` |
 
-Use a current distribution release. The Debian package targets Debian 13 / Ubuntu 24.04 family dependencies. The RPM is intended for Fedora and Enterprise Linux 9 or newer; Enterprise Linux may need an additional repository for OpenAL Soft. The beta packages are local, unsigned packages, not signed distribution repository packages. Verify the downloaded asset against the supplied SHA-256 checksum before installing. If policy requires signed packages, do not disable that policy to install this beta.
-
-## What changed
-
-The tuner and input buttons stay aligned. The receiver strip shows the name, location, protocol, address and status where available. Long details scroll; hover or Tab to pause. Clear **Scroll details** to keep it still. Schedule listings do not verify reception.
-
-The optional **Weather** control is off by default. Enter a US ZIP code or city only if you want a local reading. Place searches use Open-Meteo or Zippopotam.us; forecasts use rounded coordinates and do not request device location.
-
-Report bugs in [GitHub Issues](https://github.com/undercroft-productions/undercroft-receiver-public/issues). Include the distro/version, X11 or Wayland, receiver type, steps, and what you saw or heard. Do not include private receiver URLs or passwords.
+These are unsigned packages, not packages from distribution repositories. Verify them against the release's SHA-256 checksums. If your system requires signed packages, do not turn off verification to install them. RHEL-family systems need an available OpenAL Soft package. The package metadata is not a claim that every distribution or desktop was tested.
 
 ## Listen
 
-1. Open **Undercroft Receiver** from your apps menu, or run `undercroft-receiver` in a terminal.
-2. Start with a listed KiwiSDR receiver, or choose KiwiSDR/UberSDR and enter the receiver's base address, without a path or query.
-3. Enter `9395` in kHz, select AM, and click **Start receiver**. For a particular broadcast, reception varies by receiver, time, and propagation.
-4. Use **Stop receiver** to disconnect before switching receiver. **Ctrl+L** focuses the frequency field; Enter tunes. Presets can be recalled by double-clicking them.
+Start with a receiver in **Library → Receivers**, enter `9395` kHz in AM, and choose **Start receiver**. **Stop receiver** disconnects. **On Air** can filter schedules and search by frequency, station, or program; a schedule listing is not a verified signal. **Find clearest** is optional and samples up to three eligible public receivers. It is not a station identification.
 
-Settings live in `${XDG_CONFIG_HOME:-$HOME/.config}/undercroft-receiver/settings.json`.
+**Listening View** tucks away the receiver controls and side bay. **Freeze display** holds the live spectrum picture while audio keeps playing. Spectrum color is relative to the data supplied by the receiver; it is not a calibrated strength scale. On audio-only receivers the app shows an honest audio indicator rather than a fake waterfall.
+
+WAV recordings are visible under **Library → Logbook** and stored in `${XDG_CONFIG_HOME:-$HOME/.config}/undercroft-receiver/airchecks`. An upgrade through the regular system package manager leaves the user configuration and recordings in place.
 
 ## Build
 
-With the .NET 10 SDK installed, run `dotnet run --project linux/Undercroft.Linux.csproj`, or run
-`tools/package-linux.sh` from the checkout to produce the three self-contained packages and checksums in `out/linux`.
-Packaging additionally requires `dpkg-deb`, `rpmbuild`, ImageMagick `convert`, GNU utilities and `zstd`;
-`bsdtar` can generate the optional pacman package manifest.
+With the .NET 10 SDK installed, run `dotnet run --project linux/Undercroft.Linux.csproj`. Run `tools/package-linux.sh` to build the three self-contained packages. Packaging needs `dpkg-deb`, `rpmbuild`, `zstd`, and standard GNU utilities. `bsdtar` writes the optional pacman package manifest.
 
-[Report a bug](https://github.com/undercroft-productions/undercroft-receiver-public/issues/new) with the version, operating system, exact error, and steps. Please omit credentials and private receiver addresses.
+Linux's `Workstation` snapshot preserves the source reconstructed from the project's unpublished 2.0.6 test build plus the handwritten Spectrum Glass display and adaptive control strip. The Mac and Windows project files do not build this snapshot.
+
+[Report a bug](https://github.com/undercroft-productions/undercroft-receiver-public/issues). Include the app version, distro, desktop session, and receiver type. Omit credentials and private receiver addresses.

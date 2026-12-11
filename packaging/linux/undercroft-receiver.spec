@@ -1,6 +1,6 @@
 Name:           undercroft-receiver
-Version:        2.0.5
-Release:        0.1.beta4
+Version:        2.0.7
+Release:        1
 Summary:        Desktop listening console for network SDR receivers
 License:        MIT
 URL:            https://github.com/undercroft-productions/undercroft-receiver-public
@@ -17,7 +17,7 @@ Requires:       libXi, libXrandr, libXcursor, libxcb, libXrender, ca-certificate
 %description
 Undercroft Receiver is a listening console for network SDR receivers
 with controls styled after vintage hi-fi equipment. This self-contained
-Linux beta runs on x86-64 desktops using X11 or XWayland.
+Linux release runs on x86-64 desktops using X11 or XWayland.
 
 %install
 cp -a "%{stagedir}/." "%{buildroot}/"

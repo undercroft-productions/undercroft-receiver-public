@@ -1,25 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UndercroftReceiver</AssemblyName><Version>2.0.5-linux.beta.4</Version>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>UndercroftReceiver</AssemblyName>
+    <Version>2.0.7</Version>
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NuGetAudit>true</NuGetAudit><DefineConstants>$(DefineConstants);UNDERCROFT_MAC;UNDERCROFT_LINUX</DefineConstants>
+    <NuGetAudit>true</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../mac/ReceiverTicker.cs;../mac/Faceplate.cs;../mac/RadioWindow*.cs;../mac/DecoderDesk*.cs;../mac/ExtraDesktopReceivers.cs;../mac/Program.cs" LinkBase="Desktop" />
-    <Compile Include="../mac/IAudioPlayer.cs" Link="Desktop/IAudioPlayer.cs" />
+    <EmbeddedResource Include="ReceiverMark.png" LogicalName="Undercroft.Linux.ReceiverMark.png" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.15" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.15" />
     <PackageReference Include="NAudio.Core" Version="2.2.1" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <PackageReference Include="ZstdSharp.Port" Version="0.8.6" />
-    <Compile Include="../src/KiwiClient.cs" Link="Radio/KiwiClient.cs" />
-    <Compile Include="../src/CwDecoder.cs;../src/ImageDecoders.cs;../src/WavReplay.cs" LinkBase="Radio" />
-    <Compile Include="../src/OpenWebRxClient.cs;../src/SdrConnectClient.cs;../src/AudioActivity.cs;../src/ReceiverRanking.cs;../src/Hfcc.cs;../src/LocalWeather.cs" LinkBase="Radio" />
-    <Compile Include="../src/Catalog.cs" Link="Radio/Catalog.cs" />
-    <Compile Include="../src/Discovery.cs" Link="Radio/Discovery.cs" />
-    <Compile Include="../src/PreviewReceiver.cs" Link="Radio/PreviewReceiver.cs" />
-    <Compile Include="../src/UberSdrClient.cs" Link="Radio/UberSdrClient.cs" />
   </ItemGroup>
 </Project>

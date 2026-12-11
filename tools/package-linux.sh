@@ -6,7 +6,7 @@ cd "$repo"
 dest=${1:-"$repo/out/linux"}
 mkdir -p "$dest"
 dest=$(cd "$dest" && pwd)
-for tool in dpkg-deb rpmbuild convert zstd tar; do
+for tool in dpkg-deb rpmbuild zstd tar; do
     command -v "$tool" >/dev/null || { echo "Missing build tool: $tool" >&2; exit 1; }
 done
 temp=$(mktemp -d)
@@ -16,7 +16,7 @@ app=undercroft-receiver
 stage="$temp/stage"
 appdir="$stage/usr/lib/$app"
 licensedir="$stage/usr/share/licenses/$app"
-version=2.0.5
+version=2.0.7
 revision="$(git rev-parse HEAD)"
 dotnet=${DOTNET:-dotnet}
 runtime=10.0.16
@@ -28,14 +28,14 @@ install -Dm755 "packaging/linux/$app" "$stage/usr/bin/$app"
 install -Dm644 "packaging/linux/$app.desktop" "$stage/usr/share/applications/$app.desktop"
 install -Dm644 linux/README.md "$stage/usr/share/doc/$app/README.md"
 install -Dm644 docs/DESKTOP-PARITY.md "$stage/usr/share/doc/$app/DESKTOP-PARITY.md"
-printf 'Undercroft Receiver %s Linux Beta 4
+printf 'Undercroft Receiver %s Linux x86-64
 Source revision: %s
 Runtime: linux-x64 .NET %s
 ' \
     "$version" "$revision" "$runtime" > "$stage/usr/share/doc/$app/BUILD-MANIFEST.txt"
 icondir="$stage/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "$icondir" "$licensedir"
-convert 'src/receiver.ico[6]' "$icondir/$app.png"
+install -m644 linux/ReceiverMark.png "$icondir/$app.png"
 cp LICENSE THIRD-PARTY-*.txt "$licensedir/"
 cp mac/THIRD-PARTY-MAC.txt "$licensedir/THIRD-PARTY-DESKTOP.txt"
 sed -i '1c\Dependencies specific to the Avalonia desktop application:' "$licensedir/THIRD-PARTY-DESKTOP.txt"
@@ -50,7 +50,7 @@ cp "$licensedir/LICENSE" "$stage/usr/share/doc/$app/copyright"
 mkdir "$stage/DEBIAN"
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: $app
-Version: $version~beta4-1
+Version: $version-1
 Section: hamradio
 Priority: optional
 Architecture: amd64
@@ -61,17 +61,17 @@ Depends: libc6 (>= 2.34), libgcc-s1, libstdc++6, libgssapi-krb5-2, libicu76 | li
 Recommends: fonts-dejavu-core
 Description: Desktop listening console for network SDR receivers
  Undercroft Receiver is a listening console for network SDR receivers
- with controls styled after vintage hi-fi equipment. This is an x86-64 beta
+ with controls styled after vintage hi-fi equipment. This is an x86-64 release
  for X11 or XWayland; no separate .NET installation is required.
 CONTROL
-deb="$dest/${app}-${version}-beta4-amd64.deb"
+deb="$dest/${app}-${version}-amd64.deb"
 dpkg-deb --root-owner-group -Zxz -z4 --build "$stage" "$deb"
 rm -rf "$stage/DEBIAN"
 
 # Fedora / Enterprise Linux (OpenAL Soft may require an additional repository).
 rpmwork="$temp/rpm"
 rpmbuild -bb --target x86_64 --define "_topdir $rpmwork" --define "_dbpath $rpmwork/db" --define "stagedir $stage" "packaging/linux/$app.spec"
-rpm="$dest/$app-$version-0.1.beta4.x86_64.rpm"
+rpm="$dest/$app-$version-1.x86_64.rpm"
 cp "$rpmwork/RPMS/x86_64/$(basename "$rpm")" "$rpm"
 
 # Arch and derivatives. Pacman uses .PKGINFO plus the staged files.
@@ -79,7 +79,7 @@ size=$(du -sb "$stage/usr" | cut -f1)
 cat > "$stage/.PKGINFO" <<PKGINFO
 pkgname = $app
 pkgbase = $app
-pkgver = $version.beta4-1
+pkgver = $version-1
 pkgdesc = Desktop listening console for network SDR receivers
 url = https://github.com/undercroft-productions/undercroft-receiver-public
 builddate = $SOURCE_DATE_EPOCH
@@ -108,7 +108,7 @@ depend = libxrender
 depend = ca-certificates
 optdepend = ttf-dejavu: additional desktop fonts
 PKGINFO
-arch="$dest/$app-$version.beta4-1-x86_64.pkg.tar.zst"
+arch="$dest/$app-$version-1-x86_64.pkg.tar.zst"
 if command -v bsdtar >/dev/null; then
     # Prefer pacman's normal mtree convention when libarchive tools are installed.
     (cd "$stage" && LC_ALL=C bsdtar -cnf - --format=mtree --options='!all,use-set,type,uid,gid,mode,time,size,sha256' --uid 0 --gid 0 .PKGINFO usr | gzip -n > .MTREE )

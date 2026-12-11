@@ -4,6 +4,7 @@ Name=Undercroft Receiver
 Comment=Listen to network SDR receivers
 Exec=undercroft-receiver
 Icon=undercroft-receiver
+StartupWMClass=UndercroftReceiver
 Terminal=false
 Categories=AudioVideo;Audio;HamRadio;
 Keywords=SDR;shortwave;radio;Morse;weatherfax;KiwiSDR;UberSDR;
