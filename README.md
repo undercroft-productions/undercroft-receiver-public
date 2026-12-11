@@ -1,14 +1,14 @@
 # Undercroft Receiver
 
-> **New in 2.0.5:** [Signal Desk](docs/SIGNAL-DESK.md) docks the radio tools beside the waterfall. Tuck it away for full-width listening, or open the [CW Desk](docs/CW-DESK.md) to decode Morse and practice by ear. The Windows release also refines On Air, the Logbook, receiver status and selector rendering.
+> **New on Linux:** [Undercroft Receiver 2.0.7](#linux-downloads) is the first stable Linux release. Spectrum Glass brings a blue phosphor waterfall, Listening View, and a cleaner control strip.
 
 ![Undercroft Receiver: black glass, blue RF meter, and red On Air lamp](docs/media/faceplate.svg)
 
-**A shortwave listening desk for Windows, Apple Silicon Mac (beta), and Linux (beta). No antenna or radio hardware required.**
+**A shortwave listening desk for Windows, Apple Silicon Mac (beta), and Linux. No antenna or radio hardware required.**
 
 Undercroft Receiver connects to a software-defined radio over the network. Pick a receiver, turn the dial, and listen to what its antenna is actually hearing. The faceplate borrows from classic hi-fi: black glass, backlit legends, a blue analog RF meter, and a red **ON AIR** lamp.
 
-[**Windows download**](#windows-download) · [**Mac beta download**](#mac-beta-download) · [**Linux beta downloads**](#linux-beta-downloads) · [Build from source](#build-from-source) ·
+[**Windows download**](#windows-download) · [**Mac beta download**](#mac-beta-download) · [**Linux downloads**](#linux-downloads) · [Build from source](#build-from-source) ·
 [Quick start](#quick-start) · [What to listen to](#what-to-listen-to) · [Features](#features) · [Screenshots](#screenshots)
 
 ## Windows download
@@ -26,19 +26,19 @@ Requires an **Apple Silicon Mac running macOS 27 or later**. No separate .NET in
 
 Mac Beta 5 adds the retractable Library, CW and Fax/SSTV desks, presets and favorites, On Air, WAV airchecks, Logbook, and optional weather. [See the shared desktop features and limits](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.5-mac.beta.5/docs/DESKTOP-PARITY.md).
 
-## Linux beta downloads
+## Linux downloads
 
 | Distribution family | x86-64 download |
 | --- | --- |
-| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.5-linux.beta.4/undercroft-receiver-2.0.5-beta4-amd64.deb) |
-| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.5-linux.beta.4/undercroft-receiver-2.0.5-0.1.beta4.x86_64.rpm) |
-| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.5-linux.beta.4/undercroft-receiver-2.0.5.beta4-1-x86_64.pkg.tar.zst) |
+| Debian / Ubuntu | [.deb](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.7-linux/undercroft-receiver-2.0.7-amd64.deb) |
+| Fedora / RHEL-compatible | [.rpm](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.7-linux/undercroft-receiver-2.0.7-1.x86_64.rpm) |
+| Arch / CachyOS | [.pkg.tar.zst](https://github.com/undercroft-productions/undercroft-receiver-public/releases/download/v2.0.7-linux/undercroft-receiver-2.0.7-1-x86_64.pkg.tar.zst) |
 
-[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v2.0.5-linux.beta.4). No separate .NET install is needed. The Linux packages share the Mac beta’s [interface and features](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.5-linux.beta.4/docs/DESKTOP-PARITY.md). See the release notes for platform-specific test results.
+[Installation, checksums, and test status](https://github.com/undercroft-productions/undercroft-receiver-public/releases/tag/v2.0.7-linux). No separate .NET install is needed. Use X11 or XWayland. [Linux setup and build instructions](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.7-linux/linux/README.md) cover supported receiver modes, recordings, and the new display.
 
 ## Quick start
 
-*These steps are for Windows. For Mac or Linux, see the [Mac beta instructions](#mac-beta-download) or [Linux packages](#linux-beta-downloads).*
+*These steps are for Windows. For Mac or Linux, see the [Mac beta instructions](#mac-beta-download) or [Linux packages](#linux-downloads).*
 
 1. **Install the .NET 10 Desktop Runtime (Windows x64)** if it is not already installed. Then extract the whole ZIP and launch `Undercroft Receiver.exe`. Keep the other extracted files with it.
 2. **Choose a receiver.** Start with a built-in KiwiSDR under **Receivers → Starter**, then select **Start receiver**. If it’s busy, try another receiver. **Refresh** pulls the public directory.
@@ -146,7 +146,7 @@ The **LIVE AUDIO** antenna pulses with incoming audio on UberSDR, FM-DX, and oth
 - **UberSDR:** Native audio and tuning. On Air can compare the signal-to-noise of a few public receivers. No native waterfall.
 - **My Shack (SDRconnect):** Tune, listen, and view the spectrum of an RSP served by SDRconnect over its WebSocket API.
 - **FM-DX:** Public FM audio and RDS when supplied. Some receivers limit tuning.
-- **Not supported:** Direct USB hardware control, native classic WebSDR audio, SpyServer, and transmitting. The [Mac](#mac-beta-download) and [Linux](#linux-beta-downloads) betas support fewer receiver types and features. There is no hosted browser edition.
+- **Not supported:** Direct USB hardware control, native classic WebSDR audio, SpyServer, and transmitting. The [Mac beta](#mac-beta-download) and [Linux build](#linux-downloads) differ from Windows in receiver and feature support. There is no hosted browser edition.
 
 ## Field guides
 
@@ -175,7 +175,7 @@ dotnet build src/Undercroft.csproj -c Release
 
 A normal SDK build places the app under `src/bin/Release`. The packaging script creates the Windows ZIP and checksum under `dist`. The Windows CI recipe in `docs/windows-ci.example.yml` exercises that executable against local KiwiSDR and OpenWebRX fixtures, including a busy receiver, tuning, WAV recording, and screen layout. No public receiver slots are used for those tests.
 
-The beta releases also link to their exact tagged source: [Mac Beta 5](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.5-mac.beta.5/mac/README.md) and [Linux Beta 4](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.5-linux.beta.4/linux/README.md).
+Platform releases link to their exact tagged source: [Mac Beta 5](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.5-mac.beta.5/mac/README.md) and [Linux 2.0.7](https://github.com/undercroft-productions/undercroft-receiver-public/blob/v2.0.7-linux/linux/README.md).
 
 ## License & credits
 
